@@ -292,10 +292,19 @@ const status=t=>{const s=$('status');s.textContent=t||'';s.style.display=t?'bloc
 const msg=t=>{$('msg').textContent=t||''};
 
 const isNight=i=>i>0&&i<wps.length-1&&!!wps[i].night;
-function colorOf(i){return i===0?'var(--go)':i===wps.length-1?'var(--end)':isNight(i)?'var(--night)':'var(--via)'}
-function labelOf(i){return i===0?'S':i===wps.length-1&&wps.length>1?'E':String(i)}
+// A trip can grow from just a start (or just an end): until the other end is set, that end of the list is open
+// and the points there are via points.
+let [openS,openE]=store.get('mm.open',[false,false]);
+function role(i){const n=wps.length;
+  if(n===1)return openS?'end':'start';
+  if(i===0&&!openS)return 'start';
+  if(i===n-1&&!openE)return 'end';
+  return isNight(i)?'night':'via';}
+const ROLE_NAME={start:'Start',end:'End',night:'Overnight stop',via:'Via point'};
+function colorOf(i){return {start:'var(--go)',end:'var(--end)',night:'var(--night)',via:'var(--via)'}[role(i)]}
+function labelOf(i){const r=role(i);return r==='start'?'S':r==='end'?'E':String(i+(openS?1:0))}
 function iconFor(i){
-  const c=i===0?'#3ddc97':i===wps.length-1&&wps.length>1?'#ffb020':isNight(i)?'#b48cff':'#5ab8ff';
+  const c={start:'#3ddc97',end:'#ffb020',night:'#b48cff',via:'#5ab8ff'}[role(i)];
   return L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,36],popupAnchor:[0,-30],
     html:`<div class="pin" style="background:${c}"><i>${isNight(i)?'☾':labelOf(i)}</i></div>`});
 }
@@ -329,9 +338,9 @@ function renderMarkers(){
   wps.forEach((w,i)=>{
     const m=L.marker([w.lat,w.lng],{icon:iconFor(i),draggable:true,autoPan:true}).addTo(map);
     m.on('dragend',async()=>{const p=m.getLatLng();const [a,b]=await snapped(p.lat,p.lng);const old=wps[i];wps[i]={lat:a,lng:b,name:'',...(old?.night?{night:true}:{})};nameIt(wps[i]);changed()});
-    m.bindPopup(()=>popMenu(w.name||'Point '+labelOf(i),i===0?'Start':i===wps.length-1?'End':isNight(i)?'Overnight stop':'Via point',[
-      i!==0&&{icon:'▲',label:'Make start',run:()=>move(i,0)},
-      i!==wps.length-1&&{icon:'▼',label:'Make end',run:()=>move(i,wps.length-1)},
+    m.bindPopup(()=>popMenu(w.name||'Point '+labelOf(i),ROLE_NAME[role(i)],[
+      role(i)!=='start'&&{icon:'▲',label:'Make start',run:()=>{openS=false;i?move(i,0):changed()}},
+      role(i)!=='end'&&{icon:'▼',label:'Make end',run:()=>{openE=false;i!==wps.length-1?move(i,wps.length-1):changed()}},
       i>0&&i<wps.length-1&&{icon:'☾',label:w.night?'Not an overnight stop':'Overnight stop here',run:()=>toggleNight(i)},
       '-',
       {icon:'✕',label:'Remove',danger:true,run:()=>removeAt(i)}]),{className:'mm-pop',closeButton:false,minWidth:180});
@@ -347,7 +356,7 @@ function renderList(){
   const days=dayRanges(wps),multi=days.length>1,dayOf=i=>wps.slice(1,i).filter((w,k)=>isNight(k+1)).length+1;
   ul.innerHTML=wps.map((w,i)=>(multi&&(i===0||isNight(i-1))?`<li class="dayhdr">Day ${dayOf(i)}</li>`:'')+`<li draggable="true" data-i="${i}" data-k="${keyOf(w)}"${isNight(i)?' class="night"':''}>
     <span class="dot" style="background:${colorOf(i)}">${isNight(i)?'☾':labelOf(i)}</span>
-    <span class="wname">${esc(w.name||'Locating…')}<small>${i===0?'Start':i===wps.length-1&&wps.length>1?'End':isNight(i)?'Overnight stop':'Via point'}</small></span>
+    <span class="wname">${esc(w.name||'Locating…')}<small>${ROLE_NAME[role(i)]}</small></span>
     ${i>0&&i<wps.length-1?`<button class="ib nightbtn${isNight(i)?' on':''}" data-a="night" aria-pressed="${isNight(i)}" aria-label="${isNight(i)?'Not an overnight stop':'Make this an overnight stop'}" title="${isNight(i)?'Not an overnight stop':'Overnight stop (end of day)'}">☾</button>`:''}
     <button class="ib" data-a="up" aria-label="Move up" ${i===0?'disabled':''}>↑</button>
     <button class="ib" data-a="down" aria-label="Move down" ${i===wps.length-1?'disabled':''}>↓</button>
@@ -401,12 +410,12 @@ function fillDayTotals(){
 }
 
 // ---------- waypoint ops ----------
-function changed(){renderMarkers();renderList();saveHash();route();if(wps.length||curId)markDirty()}
+function changed(){if(!wps.length)openS=openE=false;store.set('mm.open',[openS,openE]);renderMarkers();renderList();saveHash();route();if(wps.length||curId)markDirty()}
 function move(f,t){if(t<0||t>=wps.length||f===t)return;const [w]=wps.splice(f,1);wps.splice(t,0,w);movedW=w;changed()}
 function removeAt(i){wps.splice(i,1);changed()}
 function addPoint(lat,lng,name){
   const w={lat,lng,name:name||''};
-  if(wps.length<2)wps.push(w);
+  if(wps.length<2||openE)wps.push(w);
   else{ // insert where it adds the least straight-line detour
     let best=1,bc=Infinity;
     for(let i=1;i<wps.length;i++){const c=hav(wps[i-1],w)+hav(w,wps[i])-hav(wps[i-1],wps[i]);if(c<bc){bc=c;best=i}}
@@ -506,11 +515,17 @@ grab.bindTooltip('Drag to reshape the route',{sticky:true,className:'mm-tip',dir
 map.on('contextmenu',e=>{
   const ll=e.latlng;
   const put=where=>async()=>{const [a,b]=await snapped(ll.lat,ll.lng);
-    if(where==='via')return addPoint(a,b);
-    const w={lat:a,lng:b,name:''};where==='start'?wps.unshift(w):wps.push(w);nameIt(w);changed()};
+    const w={lat:a,lng:b,name:''};
+    if(where==='via'){
+      if(wps.length===1&&openS)wps.unshift(w);           // only an end so far: the via point goes before it
+      else if(wps.length===1||openE){wps.push(w);openE=true} // building forward from the start
+      else return addPoint(a,b);
+    }else if(where==='start'){wps.unshift(w);openS=false}
+    else{if(!wps.length)openS=true;wps.push(w);openE=false}
+    nameIt(w);changed()};
   L.popup({className:'mm-pop',closeButton:false,minWidth:180}).setLatLng(ll).setContent(popMenu('Add a point here','Snaps to the nearest road',[
     {icon:'S',label:'Start here',run:put('start')},
-    wps.length>=2&&{icon:'＋',label:'Via point here',run:put('via')},
+    wps.length>=1&&{icon:'＋',label:'Via point here',run:put('via')},
     {icon:'E',label:'End here',run:put('end')}])).openOn(map);
 });
 
@@ -711,7 +726,7 @@ function stopOpen(){
 function stopPick(li){
   const p=$('stopRes')?._data?.[+li.dataset.i];if(!p)return;
   const w={lat:+p.lat,lng:+p.lon,name:p.display_name.split(',').slice(0,2).join(',')};
-  if(wps.length<2)wps.push(w);else wps.splice(wps.length-1,0,w); // new stops go just before your end point
+  if(wps.length<2||openE)wps.push(w);else wps.splice(wps.length-1,0,w); // new stops go just before your end point
   movedW=w;changed();map.setView([w.lat,w.lng],Math.max(map.getZoom(),10));stopClosed();
   msg(wps.length>2?'Stop added before your end point. Use the arrows to move it.':'');
 }
@@ -729,8 +744,8 @@ if($('bVia'))$('bVia').onclick=()=>{
   if(wps.length<2){addPoint(c.lat,c.lng);msg(wps.length<2?'Start added in the middle of the map. Drag it where you want, then add another point for the end.':'End added in the middle of the map. Drag it where you want.');return}
   addPoint(c.lat,c.lng);msg('Via point added in the middle of the map. Drag the blue pin to where you want to go.');
 };
-$('bRound').onclick=()=>{if(!wps.length)return;const s=wps[0];wps.push({lat:s.lat,lng:s.lng,name:s.name});changed()};
-$('bRev').onclick=()=>{wps.reverse();changed()};
+$('bRound').onclick=()=>{if(!wps.length)return;const s=wps[0];wps.push({lat:s.lat,lng:s.lng,name:s.name});openE=false;changed()};
+$('bRev').onclick=()=>{wps.reverse();[openS,openE]=[openE,openS];changed()};
 let undo=null;
 function showUndo(){const b=document.createElement('button');b.textContent='Undo';b.className='ib';b.style.cssText='display:inline-grid;width:auto;padding:0 8px;color:var(--ink)';b.onclick=()=>{if(undo){wps=undo;undo=null;changed();fit();msg('')}};$('msg').append(' ',b)}
 $('bLoc').onclick=()=>{
@@ -794,7 +809,7 @@ async function saveRide(){
     if(!name)return false;
   }
   t=trips();const k=t.findIndex(x=>x.id===curId);
-  const rec={id:curId,name,wps:wps.map(({lat,lng,name,night})=>night?{lat,lng,name,night:true}:{lat,lng,name}),mode,dist:routeInfo?.distance||0,time:routeInfo?.duration||0,
+  const rec={id:curId,name,wps:wps.map(({lat,lng,name,night})=>night?{lat,lng,name,night:true}:{lat,lng,name}),mode,...(openS||openE?{open:[openS,openE]}:{}),dist:routeInfo?.distance||0,time:routeInfo?.duration||0,
     line:packLine(routeCoords),created:k>=0?(t[k].created||t[k].saved):Date.now(),saved:Date.now()};
   if(k>=0)t[k]=rec;else t.unshift(rec);
   store.set('mm.trips',t);$('tname').value=name;dirty=false;persistState();renderTrips();if(!$('rides').hidden)renderRides();
@@ -810,13 +825,13 @@ async function guardUnsaved(){
   if(!a)return false;if(a.v==='save')return await saveRide();return true;
 }
 function loadRec(x){
-  wps=x.wps.map(w=>({...w}));mode=x.mode==='twisty'?'nohwy':(x.mode||'fast');
+  wps=x.wps.map(w=>({...w}));[openS,openE]=x.open||[false,false];mode=x.mode==='twisty'?'nohwy':(x.mode||'fast');
   document.querySelector(`input[name=mode][value=${mode}]`).checked=true;$('tname').value=x.name;
   curId=x.id;changed();dirty=false;persistState();fit();msg(`Opened “${x.name}”.`);
 }
 async function newRide(){
   if(!await guardUnsaved())return;
-  wps=[];curId=null;$('tname').value='';changed();dirty=false;persistState();msg('New ride started. Right-click the map to set your start.');
+  wps=[];openS=openE=false;curId=null;$('tname').value='';changed();dirty=false;persistState();msg('New ride started. Right-click the map to set your start.');
 }
 $('bNew').onclick=newRide;
 $('bClear').onclick=newRide; // clearing the waypoints starts a fresh ride, so the saved one is never overwritten
@@ -1060,7 +1075,7 @@ $('fImp').onchange=async e=>{
   if(!pts.length){const tp=[...doc.getElementsByTagName('trkpt')];if(tp.length>=2){const n=Math.min(10,tp.length);pts=Array.from({length:n},(_,k)=>tp[Math.round(k*(tp.length-1)/(n-1))])}}
   if(pts.length<2){msg('That GPX file has no usable points.');return}
   wps=pts.map(p=>({lat:+p.getAttribute('lat'),lng:+p.getAttribute('lon'),name:p.getElementsByTagName('name')[0]?.textContent||'',...(p.getElementsByTagName('type')[0]?.textContent==='overnight'?{night:true}:{})}));
-  wps.forEach(w=>{if(!w.name)nameIt(w)});
+  openS=openE=false;wps.forEach(w=>{if(!w.name)nameIt(w)});
   const n=doc.getElementsByTagName('name')[0]?.textContent;$('tname').value=n||'';curId=null;
   changed();fit();msg(`Imported ${wps.length} points${pts.sampled?` (spread evenly from ${pts.sampled})`:''}.`);e.target.value='';
 };
@@ -1081,7 +1096,7 @@ function loadInitial(){
   if(m){
     wps=decodeURIComponent(m[1]).split(';').map(s=>{const [a,b]=s.split(',').map(Number);return{lat:a,lng:b,name:''}}).filter(w=>isFinite(w.lat)&&isFinite(w.lng));
     if(m[2]&&['fast','short','nohwy','twisty'].includes(m[2])){mode=m[2]==='twisty'?'nohwy':m[2];document.querySelector(`input[name=mode][value=${mode}]`).checked=true}
-    wps.forEach(nameIt);curId=null;
+    wps.forEach(nameIt);curId=null;openS=openE=false;
   }else{wps=store.get('mm.current',[]);const r=curId&&trips().find(x=>x.id===curId);if(r)$('tname').value=r.name;else curId=null}
 }
 
