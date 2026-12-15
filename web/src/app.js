@@ -342,7 +342,7 @@ function renderMarkers(){
 let dragFrom=null;
 function renderList(){
   const ul=$('wps');
-  if(!wps.length){ul.innerHTML='<li style="cursor:default;color:var(--mute)">No points yet. Click the map to set a start.</li>';return}
+  if(!wps.length){ul.innerHTML='<li style="cursor:default;color:var(--mute)">No points yet. Right-click the map to set a start.</li>';return}
   const old={};ul.querySelectorAll('li[data-k]').forEach(li=>old[li.dataset.k]=li.getBoundingClientRect().top);
   const days=dayRanges(wps),multi=days.length>1,dayOf=i=>wps.slice(1,i).filter((w,k)=>isNight(k+1)).length+1;
   ul.innerHTML=wps.map((w,i)=>(multi&&(i===0||isNight(i-1))?`<li class="dayhdr">Day ${dayOf(i)}</li>`:'')+`<li draggable="true" data-i="${i}" data-k="${keyOf(w)}"${isNight(i)?' class="night"':''}>
@@ -436,7 +436,7 @@ async function pumpNames(){
 }
 
 let justDragged=false;
-map.on('click',async e=>{if(justDragged){justDragged=false;return}const [a,b]=await snapped(e.latlng.lat,e.latlng.lng);addPoint(a,b)});
+// points are added from the right-click menu, + Add a stop or search; a plain click on the map does nothing
 
 // index of the leg (gap between waypoint k and k+1) a route position belongs to
 function legAt(ll){
@@ -782,7 +782,7 @@ function loadRec(x){
 }
 async function newRide(){
   if(!await guardUnsaved())return;
-  wps=[];curId=null;$('tname').value='';changed();dirty=false;persistState();msg('New ride started. Click the map to drop your start.');
+  wps=[];curId=null;$('tname').value='';changed();dirty=false;persistState();msg('New ride started. Right-click the map to set your start.');
 }
 $('bNew').onclick=newRide;
 $('tname').addEventListener('input',()=>{if(wps.length)markDirty()});
@@ -1051,4 +1051,4 @@ function loadInitial(){
 }
 
 {const d0=dirty;loadInitial();renderTrips();changed();dirty=location.hash.includes('r=')?true:d0;persistState()}setTimeout(fit,100);
-if(!wps.length)msg('Tip: search for your home town, or click the map to drop your start.');
+if(!wps.length)msg('Tip: search for your home town, or right-click the map to set your start.');
