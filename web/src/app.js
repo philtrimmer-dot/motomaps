@@ -426,6 +426,16 @@ function addPoint(lat,lng,name){
 
 // reverse geocode, queued 1/sec (Nominatim policy)
 const nq=[];let nBusy=false;
+// A street address where there is one ("48 Pendarves Street, Strandon, New Plymouth"),
+// otherwise the road and nearest place, otherwise the district.
+function addressOf(a){
+  const street=a.road?(a.house_number?a.house_number+' '+a.road:a.road):'';
+  const place=a.suburb||a.village||a.hamlet||a.locality||a.neighbourhood;
+  const town=(a.town||a.city||'').replace(/ City$/,'');
+  const parts=[...new Set([street,place,town].filter(Boolean))];
+  if(street)return parts.slice(0,3).join(', ');
+  return [...new Set([place||town||a.county,a.state].filter(Boolean))].join(', ');
+}
 function nameIt(w){w.name='';nq.push(w);pumpNames()}
 async function pumpNames(){
   if(nBusy)return;nBusy=true;
@@ -433,9 +443,9 @@ async function pumpNames(){
     const w=nq.shift();
     if(!wps.includes(w)||w.name)continue;
     try{
-      const r=await fetch(`${NOM}reverse?format=jsonv2&zoom=14&lat=${w.lat}&lon=${w.lng}`);
-      const j=await r.json();const a=j.address||{};
-      w.name=[a.road,a.village||a.town||a.city||a.hamlet||a.county,a.state].filter(Boolean).slice(0,2).join(', ')||j.name||fmtLL(w);
+      const r=await fetch(`${NOM}reverse?format=jsonv2&zoom=18&lat=${w.lat}&lon=${w.lng}`);
+      const j=await r.json();
+      w.name=addressOf(j.address||{})||j.name||fmtLL(w);
     }catch{w.name=fmtLL(w)}
     renderList();saveHash();
     await new Promise(r=>setTimeout(r,1100));
