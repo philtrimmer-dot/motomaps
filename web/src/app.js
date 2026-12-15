@@ -300,22 +300,42 @@ function iconFor(i){
     html:`<div class="pin" style="background:${c}"><i>${isNight(i)?'☾':labelOf(i)}</i></div>`});
 }
 
+// ---------- pop-up menus ----------
+// a small themed menu: title, optional subtitle, then one row per action; {danger:true} rows are red
+function popMenu(title,sub,items){
+  const d=document.createElement('div');d.className='mm-menu';
+  d.innerHTML=`<div class="mm-title">${esc(title)}</div>`+(sub?`<div class="mm-sub">${esc(sub)}</div>`:'');
+  items.filter(Boolean).forEach(it=>{
+    if(it==='-'){d.insertAdjacentHTML('beforeend','<hr>');return}
+    const b=document.createElement('button');b.type='button';b.className='mm-item'+(it.danger?' danger':'');
+    b.innerHTML=`<span class="mm-ic">${it.icon||''}</span>${esc(it.label)}`;b.onclick=()=>{map.closePopup();it.run()};d.append(b);
+  });
+  return d;
+}
+// ---------- snap clicked points onto a road you can ride ----------
+async function snapLL(lat,lng){
+  try{
+    const j=await vpost('locate',{locations:[{lat:+lat.toFixed(6),lon:+lng.toFixed(6),search_filter:{min_road_class:'residential'}}],costing:'auto',verbose:false});
+    const e=j?.[0]?.edges?.[0];
+    if(e&&isFinite(e.correlated_lat))return [e.correlated_lat,e.correlated_lon];
+  }catch{}
+  return [lat,lng];
+}
+async function snapped(lat,lng){status('Finding the nearest road…');const p=await snapLL(lat,lng);status('');return p}
+
 // ---------- rendering ----------
 function renderMarkers(){
   markers.forEach(m=>m.remove()); markers=[];
   wps.forEach((w,i)=>{
     const m=L.marker([w.lat,w.lng],{icon:iconFor(i),draggable:true,autoPan:true}).addTo(map);
-    m.on('dragend',()=>{const p=m.getLatLng();wps[i]={lat:p.lat,lng:p.lng,name:''};nameIt(wps[i]);changed()});
-    m.bindPopup(()=>{
-      const d=document.createElement('div');
-      d.innerHTML=`<b>${esc(w.name||'Point '+labelOf(i))}</b><br>`;
-      const del=document.createElement('button');del.textContent='Remove';del.onclick=()=>{map.closePopup();removeAt(i)};
-      d.append(del);
-      if(i!==0){const b=document.createElement('button');b.textContent='Make start';b.onclick=()=>{map.closePopup();move(i,0)};d.append(b)}
-      if(i>0&&i<wps.length-1){const b=document.createElement('button');b.textContent=w.night?'Not an overnight stop':'Overnight stop here';b.onclick=()=>{map.closePopup();toggleNight(i)};d.append(b)}
-      if(i!==wps.length-1){const b=document.createElement('button');b.textContent='Make end';b.onclick=()=>{map.closePopup();move(i,wps.length-1)};d.append(b)}
-      return d;
-    });
+    m.on('dragend',async()=>{const p=m.getLatLng();const [a,b]=await snapped(p.lat,p.lng);const old=wps[i];wps[i]={lat:a,lng:b,name:'',...(old?.night?{night:true}:{})};nameIt(wps[i]);changed()});
+    m.bindPopup(()=>popMenu(w.name||'Point '+labelOf(i),i===0?'Start':i===wps.length-1?'End':isNight(i)?'Overnight stop':'Via point',[
+      i!==0&&{icon:'▲',label:'Make start',run:()=>move(i,0)},
+      i!==wps.length-1&&{icon:'▼',label:'Make end',run:()=>move(i,wps.length-1)},
+      i>0&&i<wps.length-1&&{icon:'☾',label:w.night?'Not an overnight stop':'Overnight stop here',run:()=>toggleNight(i)},
+      '-',
+      {icon:'✕',label:'Remove',danger:true,run:()=>removeAt(i)}]),{className:'mm-pop',closeButton:false,minWidth:180});
+    m.on('contextmenu',ev=>{L.DomEvent.stop(ev);m.openPopup()});
     markers.push(m);
   });
 }
@@ -416,7 +436,7 @@ async function pumpNames(){
 }
 
 let justDragged=false;
-map.on('click',e=>{if(justDragged){justDragged=false;return}addPoint(e.latlng.lat,e.latlng.lng)});
+map.on('click',async e=>{if(justDragged){justDragged=false;return}const [a,b]=await snapped(e.latlng.lat,e.latlng.lng);addPoint(a,b)});
 
 // index of the leg (gap between waypoint k and k+1) a route position belongs to
 function legAt(ll){
@@ -429,7 +449,7 @@ function legAt(ll){
   }
   return leg;
 }
-function insertVia(ll,leg){const w={lat:ll.lat,lng:ll.lng,name:''};wps.splice(leg+1,0,w);nameIt(w);changed()}
+async function insertVia(ll,leg){const [a,b]=await snapped(ll.lat,ll.lng);const w={lat:a,lng:b,name:''};wps.splice(leg+1,0,w);nameIt(w);changed()}
 
 // drag the route line to add a via point
 let ghost=null,ghostLeg=0;
@@ -450,13 +470,14 @@ grab.bindTooltip('Drag to reshape the route',{sticky:true});
 
 // right-click menu
 map.on('contextmenu',e=>{
-  const d=document.createElement('div');d.innerHTML='<b>Add a point here</b><br>';
-  const mk=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{map.closePopup();f()};d.append(b)};
   const ll=e.latlng;
-  mk('Start here',()=>{const w={lat:ll.lat,lng:ll.lng,name:''};wps.unshift(w);nameIt(w);changed()});
-  if(wps.length>=2)mk('Via point here',()=>addPoint(ll.lat,ll.lng));
-  mk('End here',()=>{const w={lat:ll.lat,lng:ll.lng,name:''};wps.push(w);nameIt(w);changed()});
-  L.popup().setLatLng(ll).setContent(d).openOn(map);
+  const put=where=>async()=>{const [a,b]=await snapped(ll.lat,ll.lng);
+    if(where==='via')return addPoint(a,b);
+    const w={lat:a,lng:b,name:''};where==='start'?wps.unshift(w):wps.push(w);nameIt(w);changed()};
+  L.popup({className:'mm-pop',closeButton:false,minWidth:180}).setLatLng(ll).setContent(popMenu('Add a point here','Snaps to the nearest road',[
+    {icon:'S',label:'Start here',run:put('start')},
+    wps.length>=2&&{icon:'＋',label:'Via point here',run:put('via')},
+    {icon:'E',label:'End here',run:put('end')}])).openOn(map);
 });
 
 // ---------- routing ----------
