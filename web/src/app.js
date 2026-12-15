@@ -228,7 +228,9 @@ let mbLayers=null;
 const MBATTR='© <a href="https://www.mapbox.com/about/maps/">Mapbox</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> <a href="https://www.mapbox.com/map-feedback/">Improve this map</a>';
 function mbTiles(stylePath,tok){
   return L.tileLayer(`https://api.mapbox.com/styles/v1/${stylePath}/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(tok)}`,
-    {tileSize:512,zoomOffset:-1,maxZoom:20,attribution:MBATTR});
+    {tileSize:512,zoomOffset:-1,maxZoom:20,attribution:MBATTR,
+     // send the page address with each tile request, so a token restricted to the MotoMaps web address is accepted
+     referrerPolicy:'no-referrer-when-downgrade'});
 }
 function useMapbox(tok,custom){
   if(mbLayers){Object.values(mbLayers).forEach(l=>{layerCtl.removeLayer(l);map.removeLayer(l)})}
