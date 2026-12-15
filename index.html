@@ -41,7 +41,7 @@ ${r}
 <aside id="side">
   <header>
     <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="#ff4d3d"/><path d="M6 22c4-9 7 2 11-6s7-4 11-9" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="6" cy="22" r="2.6" fill="#fff"/><circle cx="28" cy="7" r="2.6" fill="#fff"/></svg>
-    <h1>Moto<b>Maps</b> <small style="font-size:11px;font-weight:400;opacity:.6">v15 Dec 8:52pm</small></h1>
+    <h1>Moto<b>Maps</b> <small style="font-size:11px;font-weight:400;opacity:.6">v15 Dec 8:58pm</small></h1>
     <button id="sheetbtn" class="ib" aria-label="Collapse panel" style="margin-left:auto">▾</button>
   </header>
   <div id="topBtns"><button id="bNew" type="button">New ride</button><button id="bRides" type="button" class="pri">My rides</button></div>
@@ -106,13 +106,14 @@ ${r}
     </div>
     <p class="hint" id="saveState" style="margin:6px 0 0"></p>
     <div class="row small-btns" style="margin-top:8px">
-      <button id="bGpx" type="button">Export GPX</button>
-      <button id="bImp" type="button">Import GPX</button>
-      <button id="bImpDone" type="button">Import a ride I've done</button>
+      <button id="bGpx" type="button" title="Save this planned route as a GPX file for a GPS or another app">Export GPX</button>
+      <button id="bImp" type="button" title="Open a GPX route as a ride to plan and edit. MotoMaps works out the roads.">Import a route to plan</button>
+      <button id="bImpDone" type="button" title="Add a GPX track you have already ridden. It is kept exactly as ridden, goes under Completed in My rides and shows on the roads I've ridden layer.">Import a ride I've completed</button>
       <input id="fImpDone" type="file" accept=".gpx,application/gpx+xml" hidden>
       <button id="bLink" type="button">Copy share link</button>
       <input id="fImp" type="file" accept=".gpx,application/gpx+xml" hidden>
     </div>
+    <p class="hint" style="margin:6px 0 0"><b>Route to plan</b> opens a GPX as a ride you can edit and ride. <b>Completed ride</b> adds a track you've already ridden to Completed in My rides and your ridden roads.</p>
     <div class="row small-btns" style="margin-top:6px"><button id="bMbShare" type="button" hidden>Make a copy to share (with Mapbox maps)</button></div>
     <p class="hint" id="msg"></p>
 
