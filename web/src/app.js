@@ -451,22 +451,37 @@ function legAt(ll){
 }
 async function insertVia(ll,leg){const [a,b]=await snapped(ll.lat,ll.lng);const w={lat:a,lng:b,name:''};wps.splice(leg+1,0,w);nameIt(w);changed()}
 
-// drag the route line to add a via point
-let ghost=null,ghostLeg=0;
+// drag the route line to reshape it, like Google Maps:
+// hover shows a handle on the line, dragging shows dashed guide lines to the stops either side,
+// and letting go adds a via point (snapped to a road) and reroutes.
+let ghost=null,ghostLeg=0,guide=null;
+const handle=L.circleMarker([0,0],{radius:6,color:'#ff4d3d',weight:3,fillColor:'#fff',fillOpacity:1,interactive:false});
+const ghostIcon=L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,36],html:'<div class="pin" style="background:#5ab8ff"><i>+</i></div>'});
+grab.on('mousemove',e=>{if(!ghost)handle.setLatLng(e.latlng).addTo(map)});
+grab.on('mouseout',()=>{if(!ghost)handle.remove()});
 grab.on('mousedown',e=>{
   if(e.originalEvent.button!==0)return;
-  L.DomEvent.stop(e);map.dragging.disable();
+  L.DomEvent.stop(e);L.DomEvent.preventDefault(e.originalEvent);map.dragging.disable();handle.remove();
   ghostLeg=legAt(e.latlng);
-  ghost=L.marker(e.latlng,{icon:L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,36],html:'<div class="pin" style="background:#5ab8ff"><i>+</i></div>'}),interactive:false}).addTo(map);
+  const a=wps[ghostLeg],b=wps[ghostLeg+1];
+  guide=L.polyline(a&&b?[[a.lat,a.lng],e.latlng,[b.lat,b.lng]]:[],{color:'#ff4d3d',weight:3,opacity:.85,dashArray:'6 8',interactive:false}).addTo(map);
+  ghost=L.marker(e.latlng,{icon:ghostIcon,interactive:false}).addTo(map);
+  document.addEventListener('mousemove',dragMove);document.addEventListener('mouseup',dragEnd,{once:true});
 });
-map.on('mousemove',e=>{if(ghost)ghost.setLatLng(e.latlng)});
-map.on('mouseup',e=>{
+function dragMove(ev){
   if(!ghost)return;
-  const ll=ghost.getLatLng();ghost.remove();ghost=null;map.dragging.enable();justDragged=true;setTimeout(()=>justDragged=false,300);
+  const ll=map.mouseEventToLatLng(ev);ghost.setLatLng(ll);
+  const a=wps[ghostLeg],b=wps[ghostLeg+1];if(a&&b)guide.setLatLngs([[a.lat,a.lng],ll,[b.lat,b.lng]]);
+}
+function dragEnd(ev){
+  document.removeEventListener('mousemove',dragMove);
+  if(!ghost)return;
+  const ll=map.mouseEventToLatLng(ev);ghost.remove();ghost=null;guide?.remove();guide=null;map.dragging.enable();
+  justDragged=true;setTimeout(()=>justDragged=false,300);
   insertVia(ll,ghostLeg);
-});
+}
 grab.on('click',e=>{L.DomEvent.stop(e)});
-grab.bindTooltip('Drag to reshape the route',{sticky:true});
+grab.bindTooltip('Drag to reshape the route',{sticky:true,className:'mm-tip',direction:'top',offset:[0,-10]});
 
 // right-click menu
 map.on('contextmenu',e=>{

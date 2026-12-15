@@ -162,3 +162,7 @@ button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;fle
 .leaflet-popup-content .mm-item.danger:hover{background:rgba(255,77,61,.15)}
 /* arrow cursor on the map, not a hand */
 .leaflet-container,.leaflet-grab,.leaflet-interactive,.leaflet-marker-icon,.leaflet-container .grab,.leaflet-dragging .leaflet-grab{cursor:default}
+/* no black focus box on the map's clickable lines */
+.leaflet-interactive:focus,.leaflet-container path:focus,.leaflet-marker-icon:focus{outline:none}
+.leaflet-tooltip.mm-tip{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.35);font-size:12.5px;padding:4px 8px}
+.leaflet-tooltip.mm-tip::before{display:none}
