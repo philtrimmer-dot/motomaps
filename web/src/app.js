@@ -235,12 +235,11 @@ function mbTiles(stylePath,tok){
 }
 function useMapbox(tok,custom){
   if(mbLayers){Object.values(mbLayers).forEach(l=>{layerCtl.removeLayer(l);map.removeLayer(l)})}
-  mbLayers={};
+  mbLayers={'Mapbox streets':mbTiles('mapbox/streets-v12',tok)}; // the default map
   const m=/^mapbox:\/\/styles\/([^/]+\/[^/?#]+)/.exec((custom||'').trim())||/styles\/v1\/([^/]+\/[^/?#]+)/.exec((custom||'').trim());
   if(m)mbLayers['My Mapbox style']=mbTiles(m[1],tok);
   Object.assign(mbLayers,{
     'Mapbox outdoors':mbTiles('mapbox/outdoors-v12',tok),
-    'Mapbox streets':mbTiles('mapbox/streets-v12',tok),
     'Mapbox light':mbTiles('mapbox/light-v11',tok),
     'Mapbox dark':mbTiles('mapbox/dark-v11',tok),
     'Mapbox satellite':mbTiles('mapbox/satellite-streets-v12',tok)});
@@ -919,7 +918,7 @@ function openRides(){
   }
   const tok=store.get('mm.mbkey','')||window.MM_SHARED_MB?.token;
   if(rBase)rMap.removeLayer(rBase);
-  rBase=tok?mbTiles('mapbox/outdoors-v12',tok):L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
+  rBase=tok?mbTiles('mapbox/streets-v12',tok):L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri'});
   rBase.addTo(rMap);
   setTimeout(()=>{rMap.invalidateSize();const first=rideList()[0];if(first)previewRide(first)},50);
 }
