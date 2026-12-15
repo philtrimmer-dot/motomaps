@@ -168,3 +168,7 @@ button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;fle
 .leaflet-tooltip.mm-tip::before{display:none}
 .clearbtn{width:100%;margin-top:8px;background:transparent;border:1px solid rgba(255,107,94,.45);color:#ff6b5e}
 .clearbtn:hover{background:rgba(255,77,61,.12)}
+#dlgB button.good{background:#2fbf80;border-color:#2fbf80;color:#06221a;font-weight:600}
+#dlgB button.good:hover{background:#3ddc97}
+#dlgB button.bad{background:#d94436;border-color:#d94436;color:#fff;font-weight:600}
+#dlgB button.bad:hover{background:#ff5a4b}

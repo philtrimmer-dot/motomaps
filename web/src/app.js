@@ -775,7 +775,7 @@ function ask({title,text,input,buttons}){
     const I=$('dlgI');I.hidden=input==null;if(input!=null)I.value=input;
     const B=$('dlgB');B.innerHTML='';
     const done=v=>{d.close();res(v==null?null:{v,input:I.value})};
-    buttons.forEach(b=>{const e=document.createElement('button');e.type='button';e.textContent=b.label;if(b.pri)e.className='pri';e.onclick=()=>done(b.v);B.append(e)});
+    buttons.forEach(b=>{const e=document.createElement('button');e.type='button';e.textContent=b.label;e.className=[b.pri&&'pri',b.cls].filter(Boolean).join(' ');e.onclick=()=>done(b.v);B.append(e)});
     I.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();done(buttons.find(b=>b.pri)?.v)}};
     d.oncancel=e=>{e.preventDefault();done(null)};
     d.showModal();if(input!=null){I.focus();I.select()}else B.lastChild.focus();
@@ -821,7 +821,7 @@ async function guardUnsaved(){
   const r=curId&&trips().find(x=>x.id===curId);
   const a=await ask({title:r?`Save changes to “${r.name}”?`:'Save this ride?',
     text:r?'You have changes that aren\'t saved yet.':'This ride hasn\'t been saved. Save it, or scrap it and carry on?',
-    buttons:[{label:'Cancel',v:null},{label:'Scrap it',v:'scrap'},{label:'Save',v:'save',pri:1}]});
+    buttons:[{label:'Cancel',v:null},{label:'Scrap it',v:'scrap',cls:'bad'},{label:'Save',v:'save',pri:1,cls:'good'}]});
   if(!a)return false;if(a.v==='save')return await saveRide();return true;
 }
 function loadRec(x){
