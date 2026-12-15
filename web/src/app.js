@@ -372,7 +372,7 @@ let dayTotals=[];
 function renderDays(){
   dayTotals=routeInfo?daySplit(wps,routeCoords,routeInfo.duration,routeInfo.distance):[];
   const multi=dayRanges(wps).length>1;
-  $('statsNote').textContent=multi?`Whole trip, ${dayRanges(wps).length} days`:'';
+  $('statsNote').textContent=multi?`${dayRanges(wps).length} days`:'';
   fillDayTotals();
 }
 function fillDayTotals(){

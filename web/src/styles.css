@@ -142,3 +142,6 @@ button:disabled{opacity:.45;cursor:not-allowed}
 button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;flex:none}
 #wps li.daytot{background:none;border:0;box-shadow:none;cursor:default;justify-content:flex-end;padding:0 6px 4px;margin:-2px 0 6px;color:var(--mute);font-size:12px;min-height:0}
 #wps li.daytot:empty{display:none}
+.tripHead{margin-bottom:0}
+.tripHead small{color:var(--mute);font:500 13px Inter,sans-serif;margin-left:6px}
+.tripHead+#stats{margin-top:8px}
