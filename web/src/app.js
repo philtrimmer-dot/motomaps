@@ -819,6 +819,7 @@ async function newRide(){
   wps=[];curId=null;$('tname').value='';changed();dirty=false;persistState();msg('New ride started. Right-click the map to set your start.');
 }
 $('bNew').onclick=newRide;
+$('bClear').onclick=newRide; // clearing the waypoints starts a fresh ride, so the saved one is never overwritten
 $('tname').addEventListener('input',()=>{if(wps.length)markDirty()});
 // route line kept with each saved ride (thinned and encoded) so My rides can preview it without routing again
 function renderTrips(){
