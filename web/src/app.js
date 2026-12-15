@@ -17,7 +17,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 
 let wps=[]; // {lat,lng,name}
-let routeCoords=[]; let routeInfo=null; let reqId=0;
+let routeCoords=[]; let routeLegs=null; let routeInfo=null; let reqId=0;
 let mode=store.get('mm.mode','fast');if(mode==='twisty')mode='nohwy'; document.querySelector(`input[name=mode][value=${mode}]`).checked=true;
 
 // ---------- map ----------
@@ -449,7 +449,6 @@ function legAt(ll){
   }
   return leg;
 }
-async function insertVia(ll,leg){const [a,b]=await snapped(ll.lat,ll.lng);const w={lat:a,lng:b,name:''};wps.splice(leg+1,0,w);nameIt(w);changed()}
 
 // drag the route line to reshape it, like Google Maps:
 // hover shows a handle on the line, dragging shows dashed guide lines to the stops either side,
@@ -476,9 +475,29 @@ function dragMove(ev){
 function dragEnd(ev){
   document.removeEventListener('mousemove',dragMove);
   if(!ghost)return;
-  const ll=map.mouseEventToLatLng(ev);ghost.remove();ghost=null;guide?.remove();guide=null;map.dragging.enable();
+  const ll=map.mouseEventToLatLng(ev);map.dragging.enable();
   justDragged=true;setTimeout(()=>justDragged=false,300);
-  insertVia(ll,ghostLeg);
+  dragVia(ll,ghostLeg);
+}
+// One quick request routes just the two stretches either side of the new point (it also finds the nearest road),
+// so the new line shows straight away. The whole trip is then re-checked in the background.
+async function dragVia(ll,leg){
+  const g=ghost,gl=guide;ghost=null;guide=null;
+  const a=wps[leg],b=wps[leg+1],legs=routeLegs,w={lat:ll.lat,lng:ll.lng,name:''};
+  status('Rerouting…');
+  try{
+    const r=await valhalla([a,w,b],mode);
+    const l0=decode(r.shapes[0]),l1=decode(r.shapes[1]),p=l0[l0.length-1];
+    w.lat=p[0];w.lng=p[1];
+    if(legs&&legs.length===wps.length-1&&wps[leg]===a){
+      const all=legs.slice(0,leg).concat([l0,l1],legs.slice(leg+1));
+      let c=[];all.forEach((x,i)=>{c=c.concat(i?x.slice(1):x)});
+      casing.setLatLngs(c);line.setLatLngs(c);grab.setLatLngs(c);
+    }
+  }catch{const [x,y]=await snapLL(ll.lat,ll.lng);w.lat=x;w.lng=y}
+  g?.remove();gl?.remove();
+  if(wps[leg]!==a||wps[leg+1]!==b)return status(''); // the trip changed while this was working
+  wps.splice(leg+1,0,w);nameIt(w);changed();
 }
 grab.on('click',e=>{L.DomEvent.stop(e)});
 grab.bindTooltip('Drag to reshape the route',{sticky:true,className:'mm-tip',direction:'top',offset:[0,-10]});
@@ -618,7 +637,7 @@ async function legsRoute(pts,m,size=2){
 }
 async function route(){
   const id=++reqId;
-  if(wps.length<2){routeCoords=[];routeInfo=null;casing.setLatLngs([]);line.setLatLngs([]);grab.setLatLngs([]);renderStats();status('');return}
+  if(wps.length<2){routeCoords=[];routeLegs=null;routeInfo=null;casing.setLatLngs([]);line.setLatLngs([]);grab.setLatLngs([]);renderStats();status('');return}
   status('Finding your route…');
   let res,note='';
   try{
@@ -632,7 +651,7 @@ async function route(){
   if(id!==reqId)return;
   if(!res.fell&&wps.length>2){try{res=await smoothVias(res,wps,mode)}catch{}if(id!==reqId)return}
   if(res.hwyKm>0.3&&!note)note=`This route still uses ${res.hwyKm.toFixed(1)} km of state highway where MotoMaps couldn't find a road around it. Drag the route off it to try another way.`;
-  routeCoords=res.coords;routeInfo={distance:res.distance,duration:res.duration};
+  routeCoords=res.coords;routeLegs=res.shapes&&res.shapes.length===wps.length-1?res.shapes.map(sh=>decode(sh)):null;routeInfo={distance:res.distance,duration:res.duration};
   {const t=trips(),nm=$('tname').value.trim(),k=t.findIndex(x=>x.name===nm&&x.wps.length===wps.length&&x.wps.every((w,i)=>Math.abs(w.lat-wps[i].lat)<1e-6&&Math.abs(w.lng-wps[i].lng)<1e-6));
    if(k>=0&&(!t[k].line||!t[k].time)){t[k].line=packLine(routeCoords);t[k].time=routeInfo.duration;t[k].dist=routeInfo.distance;store.set('mm.trips',t)}}
   casing.setLatLngs(routeCoords);line.setLatLngs(routeCoords);grab.setLatLngs(routeCoords);renderStats();status('');msg(note);checkNzta();
