@@ -95,6 +95,8 @@ describe('formatting', () => {
   it('ride time', () => {
     expect(fmtTime(45 * 60)).toBe('45 min');
     expect(fmtTime(2 * 3600 + 5 * 60)).toBe('2h 05m');
+    expect(fmtTime(3599)).toBe('1h 00m');
+    expect(fmtTime(2 * 3600 - 10)).toBe('2h 00m');
   });
   it('escapes text for the page', () => {
     expect(esc('<b>"Tom\'s"</b>')).toBe('&lt;b&gt;&quot;Tom&#39;s&quot;&lt;/b&gt;');
@@ -129,5 +131,10 @@ describe('multi-day rides', () => {
     expect(d).toHaveLength(2);
     expect(Math.round(d[0].time + d[1].time)).toBe(4000);
     expect(d[0].dist / (d[0].dist + d[1].dist)).toBeCloseTo(0.25, 2);
+  });
+  it('day distances add up to the routed distance', () => {
+    const line = Array.from({ length: 41 }, (_, i) => [-38 + i * 0.01, 175]);
+    const d = daySplit(W([1]), line, 4000, 100000);
+    expect(Math.round(d[0].dist + d[1].dist)).toBe(100000);
   });
 });

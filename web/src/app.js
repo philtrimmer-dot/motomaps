@@ -327,11 +327,12 @@ function renderList(){
   const days=dayRanges(wps),multi=days.length>1,dayOf=i=>wps.slice(1,i).filter((w,k)=>isNight(k+1)).length+1;
   ul.innerHTML=wps.map((w,i)=>(multi&&(i===0||isNight(i-1))?`<li class="dayhdr">Day ${dayOf(i)}</li>`:'')+`<li draggable="true" data-i="${i}" data-k="${keyOf(w)}"${isNight(i)?' class="night"':''}>
     <span class="dot" style="background:${colorOf(i)}">${isNight(i)?'☾':labelOf(i)}</span>
-    <span class="wname">${esc(w.name||'Locating…')}<small>${i===0?'Start':i===wps.length-1&&wps.length>1?(multi?`End of day ${days.length}`:'End'):isNight(i)?`Overnight stop · end of day ${days.findIndex(d=>d.to===i)+1}`:'Via point'}</small></span>
+    <span class="wname">${esc(w.name||'Locating…')}<small>${i===0?'Start':i===wps.length-1&&wps.length>1?'End':isNight(i)?'Overnight stop':'Via point'}</small></span>
     ${i>0&&i<wps.length-1?`<button class="ib nightbtn${isNight(i)?' on':''}" data-a="night" aria-pressed="${isNight(i)}" aria-label="${isNight(i)?'Not an overnight stop':'Make this an overnight stop'}" title="${isNight(i)?'Not an overnight stop':'Overnight stop (end of day)'}">☾</button>`:''}
     <button class="ib" data-a="up" aria-label="Move up" ${i===0?'disabled':''}>↑</button>
     <button class="ib" data-a="down" aria-label="Move down" ${i===wps.length-1?'disabled':''}>↓</button>
-    <button class="ib" data-a="del" aria-label="Remove">✕</button></li>`).join('');
+    <button class="ib" data-a="del" aria-label="Remove">✕</button></li>`+(multi&&(isNight(i)||i===wps.length-1)?`<li class="daytot" data-day="${dayOf(i+1)-(i===wps.length-1?0:1)}"></li>`:'')).join('');
+  fillDayTotals();
   // slide cards to their new places, like rearranging cards
   ul.querySelectorAll('li[data-k]').forEach(li=>{
     const o=old[li.dataset.k];const isMoved=movedW&&li.dataset.k==String(keyOf(movedW));
@@ -366,11 +367,17 @@ function renderStats(){
 }
 function toggleNight(i){wps[i].night=!wps[i].night;changed()}
 function stopName(w){return (w?.name||'').split(',')[0].trim()||'point'}
+// small day totals under each day's last stop in the waypoint list; the big boxes stay whole-trip
+let dayTotals=[];
 function renderDays(){
-  const el=$('dayStats');const d=routeInfo?daySplit(wps,routeCoords,routeInfo.duration):[];
-  if(d.length<2){el.hidden=true;el.innerHTML='';return}
-  el.hidden=false;
-  el.innerHTML=`<div class="dhead">${d.length}-day ride</div>`+d.map(x=>`<div class="drow"><b>Day ${x.day}</b><span>${esc(stopName(wps[x.from]))} to ${esc(stopName(wps[x.to]))}</span><em>${fmtDist(x.dist)} · about ${fmtTime(x.time)}</em></div>`).join('');
+  dayTotals=routeInfo?daySplit(wps,routeCoords,routeInfo.duration,routeInfo.distance):[];
+  const multi=dayRanges(wps).length>1;
+  $('statsNote').textContent=multi?`Whole trip, ${dayRanges(wps).length} days`:'';
+  fillDayTotals();
+}
+function fillDayTotals(){
+  document.querySelectorAll('#wps li.daytot').forEach(li=>{const d=dayTotals.find(x=>x.day===+li.dataset.day);
+    li.textContent=d?`Day ${d.day} total: ${fmtDist(d.dist)} · about ${fmtTime(d.time)}`:''});
 }
 
 // ---------- waypoint ops ----------
@@ -884,7 +891,7 @@ function previewRide(x){
   $('rInfo')._ride=x;
 }
 function dayList(x){
-  const days=x.line?daySplit(x.wps,decode(x.line,5),x.time||0):dayRanges(x.wps).map((d,k)=>({day:k+1,...d}));
+  const days=x.line?daySplit(x.wps,decode(x.line,5),x.time||0,x.dist||0):dayRanges(x.wps).map((d,k)=>({day:k+1,...d}));
   return `<div class="dlist">`+days.map(d=>{const r=riddenDay(x.id,d.day);
     return `<div class="drow"><b>Day ${d.day}</b><span>${esc(stopName(x.wps[d.from]))} to ${esc(stopName(x.wps[d.to]))}${d.dist?` · ${fmtDist(d.dist)}`:''}</span>`+
       (r?`<em class="ok">✓ Ridden ${esc(fmtDay(r.date))}</em><button type="button" class="mini" data-r="urday" data-day="${d.day}">Undo</button>`
@@ -932,7 +939,7 @@ $('rInfo').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(
   if(b.dataset.r==='rday'||b.dataset.r==='urday'){
     const n=+b.dataset.day;let r=ridden();
     if(b.dataset.r==='rday'){const t=trips().find(t=>t.id===x.id);if(!t||!t.line)return;
-      const seg=daySplit(t.wps,decode(t.line,5),t.time||0).find(d=>d.day===n);if(!seg)return;
+      const seg=daySplit(t.wps,decode(t.line,5),t.time||0,t.dist||0).find(d=>d.day===n);if(!seg)return;
       r.push({id:newId(),planId:t.id,day:n,name:`${t.name}, day ${n}`,date:Date.now(),line:packLine(seg.coords,3000),dist:seg.dist})}
     else r=r.filter(z=>!(z.planId===x.id&&z.day===n));
     store.set('mm.ridden',r);drawRidden();renderRides();previewRide({...x});

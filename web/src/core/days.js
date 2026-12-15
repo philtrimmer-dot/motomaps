@@ -37,12 +37,12 @@ export function lineLength(c) {
   return m;
 }
 
-// Each day's piece of the route, its distance, and its share of the total ride time.
-export function daySplit(wps, coords, totalTime = 0) {
+// Each day's piece of the route, with its share of the routed distance and ride time.
+export function daySplit(wps, coords, totalTime = 0, totalDist = 0) {
   const days = dayRanges(wps);
   if (days.length < 2 || coords.length < 2) return [];
   const stops = days.slice(0, -1).map(d => [wps[d.to].lat, wps[d.to].lng]);
   const parts = splitLineAt(coords, stops);
   const lens = parts.map(lineLength), total = lens.reduce((a, b) => a + b, 0) || 1;
-  return days.map((d, n) => ({ day: n + 1, from: d.from, to: d.to, coords: parts[n], dist: lens[n], time: totalTime * lens[n] / total }));
+  return days.map((d, n) => ({ day: n + 1, from: d.from, to: d.to, coords: parts[n], dist: totalDist ? totalDist * lens[n] / total : lens[n], time: totalTime * lens[n] / total }));
 }
