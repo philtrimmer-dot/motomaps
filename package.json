@@ -1,0 +1,23 @@
+{
+  "name": "motomaps",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Motorcycle ride planner for New Zealand",
+  "scripts": {
+    "dev": "vite web",
+    "build": "vite build web && node scripts/publish-build.mjs",
+    "test": "vitest run",
+    "lint": "eslint web/src tests"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "vite": "^8.4.3",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
+  }
+}

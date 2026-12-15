@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="./config.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MotoMaps</title>
+<meta name="description" content="MotoMaps: plan motorcycle rides around New Zealand with via points, back-road routing, gravel and fuel layers, GPX export and saved rides.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+</head>
+<body>
+<dialog id="dlg"><h3 id="dlgT"></h3><p id="dlgX"></p><input id="dlgI" type="text" aria-label="Ride name"><div class="row" id="dlgB"></div></dialog>
+<aside id="side">
+  <header>
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="#ff4d3d"/><path d="M6 22c4-9 7 2 11-6s7-4 11-9" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="6" cy="22" r="2.6" fill="#fff"/><circle cx="28" cy="7" r="2.6" fill="#fff"/></svg>
+    <h1>Moto<b>Maps</b> <small style="font-size:11px;font-weight:400;opacity:.6">v15 Dec 7:06pm</small></h1>
+    <button id="sheetbtn" class="ib" aria-label="Collapse panel" style="margin-left:auto">▾</button>
+  </header>
+  <div id="topBtns"><button id="bNew" type="button">New ride</button><button id="bRides" type="button" class="pri">My rides</button></div>
+  <div id="scroll">
+    <form id="sform" role="search">
+      <input id="q" type="search" placeholder="Search a place to add" autocomplete="off" aria-label="Search a place">
+    </form>
+    <ul id="results" hidden></ul>
+    <p class="hint">Click the map to drop a start, then an end. After that, every click adds a via point, or you can grab the red route line and drag it to where you want to ride. Right-click the map for more choices. Use <b>＋ Add a stop</b> to search for a place, and the arrows (or dragging) to rearrange your stops.</p>
+
+    <div id="stats">
+      <div class="stat"><span>Distance</span><b id="sDist">–</b></div>
+      <div class="stat"><span>Ride time</span><b id="sTime">–</b></div>
+      <div class="stat"><span>Twistiness</span><b id="sCurve">–</b></div>
+    </div>
+
+    <h2>Route style</h2>
+    <div class="modes" role="radiogroup" aria-label="Route style">
+      <div><input type="radio" name="mode" id="mFast" value="fast" checked><label for="mFast">Fastest</label></div>
+      <div><input type="radio" name="mode" id="mShort" value="short"><label for="mShort">Shortest</label></div>
+      <div><input type="radio" name="mode" id="mNoHwy" value="nohwy"><label for="mNoHwy">No highways</label></div>
+    </div>
+
+    <label class="toggle"><input type="checkbox" id="gravel" checked> Gravel roads welcome (adventure bike)</label>
+    <label class="toggle"><input type="checkbox" id="grav"> Show gravel roads</label>
+    <div id="gravHint" class="hint"></div>
+    <label class="toggle"><input type="checkbox" id="fuel"> Show fuel stations</label>
+    <div id="fuelHint" class="hint"></div>
+    <label class="toggle"><input type="checkbox" id="nzta"> Show NZTA road closures, roadworks and hazards</label>
+    <div id="nztaHits" class="hint"></div>
+    <label class="toggle"><input type="checkbox" id="ridden"> Show roads I've ridden</label>
+    <p class="hint" id="riddenHint" style="margin:4px 0 0"></p>
+
+    <h2>Waypoints</h2>
+    <ul id="wps"></ul>
+    <div id="addStop"><button id="bStop" type="button" class="stopbtn">＋ Add a stop</button></div>
+    <div class="row">
+      <button id="bRound" type="button">Round trip</button>
+      <button id="bRev" type="button">Reverse</button>
+      <button id="bLoc" type="button">My location</button>
+    </div>
+
+    <div id="mbBox">
+    <h2>Mapbox maps</h2>
+    <div class="row">
+      <input id="mbkey" type="password" placeholder="Paste your Mapbox public token (pk.…)" aria-label="Mapbox token" style="flex:1 1 160px" autocomplete="off">
+      <button id="bMb" type="button" class="pri">Use Mapbox</button>
+      <button id="bMbOff" type="button" class="ghost" hidden>Remove</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <input id="mbstyle" type="text" placeholder="Optional: your Mapbox Studio style URL (mapbox://styles/…)" aria-label="Mapbox style URL" style="flex:1 1 160px">
+    </div>
+    <p class="hint" id="mbmsg">With a token, the map uses Mapbox styles (Outdoors is best for riding: hills, tracks and gravel roads). The token is kept in this browser only.</p>
+
+    </div>
+    <h2>Save and export</h2>
+    <div class="row">
+      <input id="tname" type="text" placeholder="Ride name" aria-label="Ride name" style="flex:1 1 160px">
+      <button id="bSave" type="button" class="pri">Save ride</button>
+    </div>
+    <p class="hint" id="saveState" style="margin:6px 0 0"></p>
+    <div class="row" style="margin-top:8px">
+      <button id="bGpx" type="button">Export GPX</button>
+      <button id="bImp" type="button">Import GPX</button>
+      <button id="bImpDone" type="button">Import a ride I've done</button>
+      <input id="fImpDone" type="file" accept=".gpx,application/gpx+xml" hidden>
+      <button id="bLink" type="button">Copy share link</button>
+      <input id="fImp" type="file" accept=".gpx,application/gpx+xml" hidden>
+    </div>
+    <div class="row" style="margin-top:8px"><button id="bMbShare" type="button" hidden>Make a copy to share (with Mapbox maps)</button></div>
+    <p class="hint" id="msg"></p>
+
+    <ul id="trips" hidden></ul>
+    <p class="hint"><a href="#" id="mbShow" hidden>Mapbox settings</a></p>
+    <p class="hint">Trips are saved in this browser only. Road notices from NZTA (Waka Kotahi). Motorcycle routing by Valhalla (FOSSGIS), fallback OSRM, maps © OpenStreetMap contributors, OpenTopoMap, Esri. No-highway routing handles up to about 1,500 km per leg between points.</p>
+  </div>
+</aside>
+<div style="position:relative;min-height:0">
+  <div id="map"></div>
+  <div id="status"></div>
+  <section id="rides" hidden aria-label="My rides">
+    <div class="rhead">
+      <h2>My rides <small id="rCount"></small></h2>
+      <div class="rtabs" role="tablist"><button type="button" id="rTabPlan" class="on" role="tab">Planned</button><button type="button" id="rTabDone" role="tab">Completed</button></div>
+      <input id="rFind" type="search" placeholder="Find a ride" aria-label="Find a ride">
+      <button id="rClose" class="ib" type="button" aria-label="Close my rides">✕</button>
+    </div>
+    <div class="rbody">
+      <div id="rList" role="list"></div>
+      <div id="rPrev">
+        <div id="rMap"></div>
+        <div id="rInfo"><p class="hint">Hover over a ride to preview it. Click to select, double-click to open.</p></div>
+      </div>
+    </div>
+  </section>
+</div>
+<script type="module" src="./src/app.js"></script>
+</body>
+</html>
