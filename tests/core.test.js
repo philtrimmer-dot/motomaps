@@ -105,3 +105,29 @@ describe('state highway names', () => {
   it.each(['State Highway 22', 'SH 1', 'SH4', 'Highway 3'])('%s is a state highway', n => expect(HWY.test(n)).toBe(true));
   it.each(['Kawhia Road', 'Te Mata Road', 'Highwater Lane'])('%s is not', n => expect(HWY.test(n)).toBe(false));
 });
+
+import { dayRanges, splitLineAt, daySplit } from '../web/src/core/days.js';
+describe('multi-day rides', () => {
+  const W = (night = []) => [0, 1, 2, 3, 4].map(i => ({ lat: -38 + i * 0.1, lng: 175, night: night.includes(i) }));
+  it('one day when there are no overnight stops', () => {
+    expect(dayRanges(W())).toEqual([{ from: 0, to: 4 }]);
+  });
+  it('overnight stops split the ride into days', () => {
+    expect(dayRanges(W([1, 3]))).toEqual([{ from: 0, to: 1 }, { from: 1, to: 3 }, { from: 3, to: 4 }]);
+  });
+  it('a flag on the start or end does not add a day', () => {
+    expect(dayRanges(W([0, 4]))).toHaveLength(1);
+  });
+  it('cuts the route line at each stop', () => {
+    const line = Array.from({ length: 41 }, (_, i) => [-38 + i * 0.01, 175]);
+    const parts = splitLineAt(line, [[-37.9, 175], [-37.7, 175]]);
+    expect(parts.map(p => p.length)).toEqual([11, 21, 11]);
+  });
+  it('shares distance and time between days', () => {
+    const line = Array.from({ length: 41 }, (_, i) => [-38 + i * 0.01, 175]);
+    const d = daySplit(W([1]), line, 4000);
+    expect(d).toHaveLength(2);
+    expect(Math.round(d[0].time + d[1].time)).toBe(4000);
+    expect(d[0].dist / (d[0].dist + d[1].dist)).toBeCloseTo(0.25, 2);
+  });
+});

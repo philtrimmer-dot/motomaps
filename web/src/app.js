@@ -6,6 +6,7 @@ import { decode, packLine } from './core/polyline.js';
 import { trackStats } from './core/track.js';
 import { fmtDist, fmtTime, esc, fmtLL } from './core/format.js';
 import { HWY } from './core/highways.js';
+import { dayRanges, daySplit } from './core/days.js';
 
 // a clean copy of this page as it loaded, for 'make a copy to share'
 const PAGE_HTML='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
@@ -290,12 +291,13 @@ let markers=[];
 const status=t=>{const s=$('status');s.textContent=t||'';s.style.display=t?'block':'none'};
 const msg=t=>{$('msg').textContent=t||''};
 
-function colorOf(i){return i===0?'var(--go)':i===wps.length-1?'var(--end)':'var(--via)'}
+const isNight=i=>i>0&&i<wps.length-1&&!!wps[i].night;
+function colorOf(i){return i===0?'var(--go)':i===wps.length-1?'var(--end)':isNight(i)?'var(--night)':'var(--via)'}
 function labelOf(i){return i===0?'S':i===wps.length-1&&wps.length>1?'E':String(i)}
 function iconFor(i){
-  const c=i===0?'#3ddc97':i===wps.length-1&&wps.length>1?'#ffb020':'#5ab8ff';
+  const c=i===0?'#3ddc97':i===wps.length-1&&wps.length>1?'#ffb020':isNight(i)?'#b48cff':'#5ab8ff';
   return L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,36],popupAnchor:[0,-30],
-    html:`<div class="pin" style="background:${c}"><i>${labelOf(i)}</i></div>`});
+    html:`<div class="pin" style="background:${c}"><i>${isNight(i)?'☾':labelOf(i)}</i></div>`});
 }
 
 // ---------- rendering ----------
@@ -310,6 +312,7 @@ function renderMarkers(){
       const del=document.createElement('button');del.textContent='Remove';del.onclick=()=>{map.closePopup();removeAt(i)};
       d.append(del);
       if(i!==0){const b=document.createElement('button');b.textContent='Make start';b.onclick=()=>{map.closePopup();move(i,0)};d.append(b)}
+      if(i>0&&i<wps.length-1){const b=document.createElement('button');b.textContent=w.night?'Not an overnight stop':'Overnight stop here';b.onclick=()=>{map.closePopup();toggleNight(i)};d.append(b)}
       if(i!==wps.length-1){const b=document.createElement('button');b.textContent='Make end';b.onclick=()=>{map.closePopup();move(i,wps.length-1)};d.append(b)}
       return d;
     });
@@ -321,9 +324,11 @@ function renderList(){
   const ul=$('wps');
   if(!wps.length){ul.innerHTML='<li style="cursor:default;color:var(--mute)">No points yet. Click the map to set a start.</li>';return}
   const old={};ul.querySelectorAll('li[data-k]').forEach(li=>old[li.dataset.k]=li.getBoundingClientRect().top);
-  ul.innerHTML=wps.map((w,i)=>`<li draggable="true" data-i="${i}" data-k="${keyOf(w)}">
-    <span class="dot" style="background:${colorOf(i)}">${labelOf(i)}</span>
-    <span class="wname">${esc(w.name||'Locating…')}<small>${i===0?'Start':i===wps.length-1&&wps.length>1?'End':'Via point'}</small></span>
+  const days=dayRanges(wps),multi=days.length>1,dayOf=i=>wps.slice(1,i).filter((w,k)=>isNight(k+1)).length+1;
+  ul.innerHTML=wps.map((w,i)=>(multi&&(i===0||isNight(i-1))?`<li class="dayhdr">Day ${dayOf(i)}</li>`:'')+`<li draggable="true" data-i="${i}" data-k="${keyOf(w)}"${isNight(i)?' class="night"':''}>
+    <span class="dot" style="background:${colorOf(i)}">${isNight(i)?'☾':labelOf(i)}</span>
+    <span class="wname">${esc(w.name||'Locating…')}<small>${i===0?'Start':i===wps.length-1&&wps.length>1?(multi?`End of day ${days.length}`:'End'):isNight(i)?`Overnight stop · end of day ${days.findIndex(d=>d.to===i)+1}`:'Via point'}</small></span>
+    ${i>0&&i<wps.length-1?`<button class="ib nightbtn${isNight(i)?' on':''}" data-a="night" aria-pressed="${isNight(i)}" aria-label="${isNight(i)?'Not an overnight stop':'Make this an overnight stop'}" title="${isNight(i)?'Not an overnight stop':'Overnight stop (end of day)'}">☾</button>`:''}
     <button class="ib" data-a="up" aria-label="Move up" ${i===0?'disabled':''}>↑</button>
     <button class="ib" data-a="down" aria-label="Move down" ${i===wps.length-1?'disabled':''}>↓</button>
     <button class="ib" data-a="del" aria-label="Remove">✕</button></li>`).join('');
@@ -343,7 +348,7 @@ $('wps').addEventListener('click',e=>{
   const b=e.target.closest('button');const li=e.target.closest('li[data-i]');if(!li)return;
   const i=+li.dataset.i;
   if(!b){map.panTo([wps[i].lat,wps[i].lng]);markers[i]?.openPopup();return}
-  if(b.dataset.a==='up'){movedA='up';move(i,i-1)}else if(b.dataset.a==='down'){movedA='down';move(i,i+1)}else removeAt(i);
+  if(b.dataset.a==='night')toggleNight(i);else if(b.dataset.a==='up'){movedA='up';move(i,i-1)}else if(b.dataset.a==='down'){movedA='down';move(i,i+1)}else removeAt(i);
 });
 $('wps').addEventListener('dragstart',e=>{const li=e.target.closest('li[data-i]');if(!li)return;dragFrom=+li.dataset.i;li.classList.add('drag');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',li.dataset.i)});
 $('wps').addEventListener('dragover',e=>{const li=e.target.closest('li[data-i]');if(!li||dragFrom==null)return;e.preventDefault();document.querySelectorAll('#wps li.over').forEach(x=>x.classList.remove('over'));li.classList.add('over')});
@@ -351,12 +356,21 @@ $('wps').addEventListener('drop',e=>{const li=e.target.closest('li[data-i]');if(
 $('wps').addEventListener('dragend',()=>{dragFrom=null;renderList()});
 
 function renderStats(){
-  if(!routeInfo){$('sDist').textContent=$('sTime').textContent=$('sCurve').textContent='–';return}
+  if(!routeInfo){$('sDist').textContent=$('sTime').textContent=$('sCurve').textContent='–';renderDays();return}
   $('sDist').textContent=fmtDist(routeInfo.distance);
   $('sTime').textContent=fmtTime(routeInfo.duration);
   const c=curviness(routeCoords);
   $('sCurve').textContent=c<25?'Low':c<60?'Medium':c<110?'High':'Epic';
   $('sCurve').title=Math.round(c)+'° of heading change per km';
+  renderDays();
+}
+function toggleNight(i){wps[i].night=!wps[i].night;changed()}
+function stopName(w){return (w?.name||'').split(',')[0].trim()||'point'}
+function renderDays(){
+  const el=$('dayStats');const d=routeInfo?daySplit(wps,routeCoords,routeInfo.duration):[];
+  if(d.length<2){el.hidden=true;el.innerHTML='';return}
+  el.hidden=false;
+  el.innerHTML=`<div class="dhead">${d.length}-day ride</div>`+d.map(x=>`<div class="drow"><b>Day ${x.day}</b><span>${esc(stopName(wps[x.from]))} to ${esc(stopName(wps[x.to]))}</span><em>${fmtDist(x.dist)} · about ${fmtTime(x.time)}</em></div>`).join('');
 }
 
 // ---------- waypoint ops ----------
@@ -718,7 +732,7 @@ async function saveRide(){
     if(!name)return false;
   }
   t=trips();const k=t.findIndex(x=>x.id===curId);
-  const rec={id:curId,name,wps:wps.map(({lat,lng,name})=>({lat,lng,name})),mode,dist:routeInfo?.distance||0,time:routeInfo?.duration||0,
+  const rec={id:curId,name,wps:wps.map(({lat,lng,name,night})=>night?{lat,lng,name,night:true}:{lat,lng,name}),mode,dist:routeInfo?.distance||0,time:routeInfo?.duration||0,
     line:packLine(routeCoords),created:k>=0?(t[k].created||t[k].saved):Date.now(),saved:Date.now()};
   if(k>=0)t[k]=rec;else t.unshift(rec);
   store.set('mm.trips',t);$('tname').value=name;dirty=false;persistState();renderTrips();if(!$('rides').hidden)renderRides();
@@ -762,7 +776,17 @@ $('trips').addEventListener('click',e=>{
 map.createPane('ridden');map.getPane('ridden').style.zIndex=390; // under the route line and pins
 const riddenLayer=L.layerGroup();
 function ridden(){return store.get('mm.ridden',[])}
-function riddenOf(planId){return ridden().find(r=>r.planId===planId)}
+function riddenOf(planId){return ridden().find(r=>r.planId===planId&&!r.day)}
+function riddenDay(planId,n){return ridden().find(r=>r.planId===planId&&r.day===n)}
+const fmtDay=t=>new Date(t).toLocaleDateString('en-NZ',{day:'numeric',month:'short'});
+// planner badge: how far through a ride you are
+function progressPills(x){
+  if(!x.id||!x.wps)return '';
+  const nd=dayRanges(x.wps).length;
+  if(nd<2)return riddenOf(x.id)?'<span class="pill done">Ridden</span>':'';
+  const done=[...Array(nd)].filter((_,k)=>riddenDay(x.id,k+1)).length;
+  return `<span class="pill">${nd} days</span>`+(done?`<span class="pill done">${done===nd?'Ridden':`${done} of ${nd} days done`}</span>`:'');
+}
 function drawRidden(){
   riddenLayer.clearLayers();const r=ridden();let km=0;
   r.forEach(z=>{const c=decode(z.line,5);if(c.length<2)return;km+=(z.dist||0)/1000;
@@ -835,7 +859,7 @@ function renderRides(){
         `<span class="pill">${esc(new Date(x.date).toLocaleDateString('en-NZ',{day:'numeric',month:'short'}))}</span>`+(x.dist?`<span class="pill">${fmtDist(x.dist)}</span>`:'')+
         (st.moving?`<span class="pill">${fmtTime(st.moving)}</span>`:'')+(st.climb?`<span class="pill">↑ ${Math.round(st.climb)} m</span>`:'')+`</div></div>`;return}
     html+=`<div class="rcard${rSel===(x.id||'cur')?' sel':''}" role="listitem" tabindex="0" data-n="${n}"><b>${esc(x.name)}</b><div class="pills">`+
-      (x.i<0?'<span class="pill now">Not saved</span>':'')+(x.id&&riddenOf(x.id)?'<span class="pill done">Ridden</span>':'')+
+      (x.i<0?'<span class="pill now">Not saved</span>':'')+progressPills(x)+
       (x.dist?`<span class="pill">${fmtDist(x.dist)}</span>`:'')+(x.time?`<span class="pill">${fmtTime(x.time)}</span>`:'')+
       `<span class="pill">${{fast:'Fastest',short:'Shortest',nohwy:'No highways'}[x.mode==='twisty'?'nohwy':x.mode]||'Fastest'}</span></div></div>`;
   });
@@ -855,9 +879,17 @@ function previewRide(x){
     (x.line?'':'<p class="hint">Straight-line sketch. Open this ride once and its real route is saved for the preview.</p>')+
     `<div class="row"><button type="button" class="pri" data-r="open">${x.i<0?'Back to planning':'Open ride'}</button>`+
     (x.i<0?'':`<button type="button" data-r="del">Delete</button>`)+`</div>`+
-    (x.i<0?'':riddenOf(x.id)?`<p class="hint">Ridden ${esc(new Date(riddenOf(x.id).date).toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'numeric'}))}. It shows on your map as roads you've ridden.</p><div class="row"><button type="button" data-r="unride">Not ridden after all</button></div>`
+    (x.i<0?'':dayRanges(x.wps).length>1?dayList(x):riddenOf(x.id)?`<p class="hint">Ridden ${esc(new Date(riddenOf(x.id).date).toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'numeric'}))}. It shows on your map as roads you've ridden.</p><div class="row"><button type="button" data-r="unride">Not ridden after all</button></div>`
       :`<div class="row"><button type="button" data-r="ride"${x.line?'':' disabled title="Open this ride once first so its route is saved"'}>Mark as ridden</button></div>`);
   $('rInfo')._ride=x;
+}
+function dayList(x){
+  const days=x.line?daySplit(x.wps,decode(x.line,5),x.time||0):dayRanges(x.wps).map((d,k)=>({day:k+1,...d}));
+  return `<div class="dlist">`+days.map(d=>{const r=riddenDay(x.id,d.day);
+    return `<div class="drow"><b>Day ${d.day}</b><span>${esc(stopName(x.wps[d.from]))} to ${esc(stopName(x.wps[d.to]))}${d.dist?` · ${fmtDist(d.dist)}`:''}</span>`+
+      (r?`<em class="ok">✓ Ridden ${esc(fmtDay(r.date))}</em><button type="button" class="mini" data-r="urday" data-day="${d.day}">Undo</button>`
+        :`<button type="button" class="mini" data-r="rday" data-day="${d.day}"${x.line?'':' disabled title="Open this ride once first so its route is saved"'}>Mark day ${d.day} ridden</button>`)+`</div>`}).join('')+
+    `</div><p class="hint">Marking a day ridden adds it to Completed rides and to roads you've ridden. The plan stays as it is, so you can carry on from the next day.</p>`;
 }
 function previewDone(x){
   const c=decode(x.line,5);rLine.setStyle({dashArray:null,color:'#2f7bff'});rCase.setStyle({opacity:.9});
@@ -897,11 +929,21 @@ $('rInfo').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(
     store.set('mm.ridden',ridden().filter(z=>z.id!==x.id));idb.set('trk:'+x.id,null);drawRidden();rSel=null;renderRides();
     $('rInfo').innerHTML=`<p class="hint">Deleted “${esc(x.name)}”.</p>`;rLine.setLatLngs([]);rCase.setLatLngs([]);return;
   }
+  if(b.dataset.r==='rday'||b.dataset.r==='urday'){
+    const n=+b.dataset.day;let r=ridden();
+    if(b.dataset.r==='rday'){const t=trips().find(t=>t.id===x.id);if(!t||!t.line)return;
+      const seg=daySplit(t.wps,decode(t.line,5),t.time||0).find(d=>d.day===n);if(!seg)return;
+      r.push({id:newId(),planId:t.id,day:n,name:`${t.name}, day ${n}`,date:Date.now(),line:packLine(seg.coords,3000),dist:seg.dist})}
+    else r=r.filter(z=>!(z.planId===x.id&&z.day===n));
+    store.set('mm.ridden',r);drawRidden();renderRides();previewRide({...x});
+    if(b.dataset.r==='rday'&&!map.hasLayer(riddenLayer))riddenLayer.addTo(map);
+    return;
+  }
   if(b.dataset.r==='ride'||b.dataset.r==='unride'){
     let r=ridden();
     if(b.dataset.r==='ride'){const t=trips().find(t=>t.id===x.id);if(!t||!t.line)return;
       r.push({id:newId(),planId:t.id,name:t.name,date:Date.now(),line:t.line,dist:t.dist||0})}
-    else r=r.filter(z=>z.planId!==x.id);
+    else r=r.filter(z=>!(z.planId===x.id&&!z.day));
     store.set('mm.ridden',r);drawRidden();renderRides();previewRide({...x});
     if(b.dataset.r==='ride'&&!map.hasLayer(riddenLayer))riddenLayer.addTo(map);
     return;
@@ -917,7 +959,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('rides').hidden)
 function gpx(){
   const name=$('tname').value.trim()||'MotoMaps trip';
   const x=s=>esc(s);
-  const rte=wps.map((w,i)=>`    <rtept lat="${w.lat.toFixed(6)}" lon="${w.lng.toFixed(6)}"><name>${x(w.name||labelOf(i))}</name></rtept>`).join('\n');
+  const rte=wps.map((w,i)=>`    <rtept lat="${w.lat.toFixed(6)}" lon="${w.lng.toFixed(6)}"><name>${x(w.name||labelOf(i))}</name>${isNight(i)?'<type>overnight</type>':''}</rtept>`).join('\n');
   const trk=routeCoords.map(c=>`      <trkpt lat="${c[0].toFixed(6)}" lon="${c[1].toFixed(6)}"/>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="MotoMaps" xmlns="http://www.topografix.com/GPX/1/1">
@@ -954,7 +996,7 @@ $('fImp').onchange=async e=>{
   if(pts.length>MAXP){const all=pts;pts=Array.from({length:MAXP},(_,k)=>all[Math.round(k*(all.length-1)/(MAXP-1))]);pts.sampled=all.length}
   if(!pts.length){const tp=[...doc.getElementsByTagName('trkpt')];if(tp.length>=2){const n=Math.min(10,tp.length);pts=Array.from({length:n},(_,k)=>tp[Math.round(k*(tp.length-1)/(n-1))])}}
   if(pts.length<2){msg('That GPX file has no usable points.');return}
-  wps=pts.map(p=>({lat:+p.getAttribute('lat'),lng:+p.getAttribute('lon'),name:p.getElementsByTagName('name')[0]?.textContent||''}));
+  wps=pts.map(p=>({lat:+p.getAttribute('lat'),lng:+p.getAttribute('lon'),name:p.getElementsByTagName('name')[0]?.textContent||'',...(p.getElementsByTagName('type')[0]?.textContent==='overnight'?{night:true}:{})}));
   wps.forEach(w=>{if(!w.name)nameIt(w)});
   const n=doc.getElementsByTagName('name')[0]?.textContent;$('tname').value=n||'';curId=null;
   changed();fit();msg(`Imported ${wps.length} points${pts.sampled?` (spread evenly from ${pts.sampled})`:''}.`);e.target.value='';

@@ -123,3 +123,20 @@ button:disabled{opacity:.45;cursor:not-allowed}
 /* compact buttons for the import, export and share tools */
 .small-btns{gap:6px}
 .small-btns button{min-height:28px;padding:3px 9px;font-size:12.5px;border-radius:8px}
+/* multi-day rides */
+:root{--night:#b48cff}
+#wps li.dayhdr{background:none;border:0;box-shadow:none;cursor:default;padding:6px 2px 2px;margin:4px 0 4px;color:var(--mute);font:600 12px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+#wps li.night{border-color:rgba(180,140,255,.45)}
+.nightbtn{opacity:.45}
+.nightbtn:hover{opacity:1}
+.nightbtn.on{opacity:1;color:var(--night)}
+#dayStats{margin-top:10px;background:var(--panel);border-radius:12px;padding:10px 12px}
+#dayStats .dhead{font:600 12px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}
+.drow{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:13.5px}
+.drow:first-of-type{border-top:0}
+.drow b{flex:none;width:44px}
+.drow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drow em{flex:none;font-style:normal;color:var(--mute);font-size:12.5px}
+.drow em.ok{color:#9cc2ff}
+.dlist{margin-top:10px;background:#0b2027;border-radius:10px;padding:4px 10px}
+button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;flex:none}
