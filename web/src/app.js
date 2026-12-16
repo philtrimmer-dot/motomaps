@@ -426,6 +426,7 @@ function renderMarkers(){
       role(i)!=='start'&&{icon:'▲',label:'Make start',run:()=>{openS=false;i?move(i,0):changed()}},
       role(i)!=='end'&&{icon:'▼',label:'Make end',run:()=>{openE=false;i!==wps.length-1?move(i,wps.length-1):changed()}},
       i>0&&i<wps.length-1&&{icon:'☾',label:w.night?'Not an overnight stop':'Overnight stop here',run:()=>toggleNight(i)},
+      i>0&&i<wps.length-1&&{icon:'⛽',label:w.fuel?'Not a fuel stop':'Fuel stop?',run:()=>toggleFuel(i)},
       '-',
       {icon:'✕',label:'Remove',danger:true,run:()=>removeAt(i)}]),{className:'mm-pop',closeButton:false,minWidth:180});
     m.on('contextmenu',ev=>{L.DomEvent.stop(ev);m.openPopup()});
