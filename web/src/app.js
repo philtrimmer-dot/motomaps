@@ -227,12 +227,25 @@ function mbTiles(stylePath,tok){
 // Mapbox maps are drawn twice from the same style: the map itself under your route, and just its
 // labels (town names, road names and numbers) in a layer above the route, so the red line never hides them.
 map.createPane('mbLabels').style.zIndex=450;map.getPane('mbLabels').style.pointerEvents='none';
+// Make roads stand out more on the streets and outdoors maps: darker road edges, a little wider,
+// and country roads drawn grey (not white) when zoomed out, so they show against the paddocks.
+function boldRoads(g){
+  g.getStyle().layers.forEach(l=>{
+    if(l.type!=='line'||!/^(road|bridge|tunnel)-/.test(l.id)||/path|steps|pedestrian|rail|construction/.test(l.id))return;
+    if(/-case$/.test(l.id)&&!/motorway|major-link/.test(l.id))g.setPaintProperty(l.id,'line-color','hsl(220, 8%, 52%)');
+    const w=g.getPaintProperty(l.id,'line-width');if(w!==undefined)g.setPaintProperty(l.id,'line-width',['*',1.35,w]);
+    const c=g.getPaintProperty(l.id,'line-color');
+    if(c!==undefined&&/^(road|bridge|tunnel)-(minor|street|street-low|secondary-tertiary)$/.test(l.id))
+      g.setPaintProperty(l.id,'line-color',['step',['zoom'],'hsl(25, 7%, 55%)',13,c]);
+  });
+}
 function mbPart(style,tok,labels){
   const l=L.mapboxGL({accessToken:tok,style,projection:'mercator',pane:labels?'mbLabels':'tilePane',interactive:false,attribution:labels?'':MBATTR});
   l.on('add',()=>{
     const g=l.getMapboxMap();
     // flat map with no haze, so the label layer stays see-through
-    const split=()=>{g.setFog(null);(g.getStyle().layers||[]).forEach(x=>{if((x.type==='symbol')!==labels)g.setLayoutProperty(x.id,'visibility','none')})};
+    const split=()=>{g.setFog(null);(g.getStyle().layers||[]).forEach(x=>{if((x.type==='symbol')!==labels)g.setLayoutProperty(x.id,'visibility','none')});
+      if(!labels&&/streets|outdoors/.test(style))boldRoads(g)};
     if(g.isStyleLoaded())split();else g.once('style.load',split);
     if(!labels){
       // If the newer maps can't be drawn (token refused, or this browser can't draw them), fall back to the
