@@ -246,10 +246,15 @@ function mbPart(style,tok,labels){
     const split=()=>{g.setFog(null);(g.getStyle().layers||[]).forEach(x=>{if((x.type==='symbol')!==labels)g.setLayoutProperty(x.id,'visibility','none')})};
     if(g.isStyleLoaded())split();else g.once('style.load',split);
     if(!labels){
-      g.once('load',()=>{$('mbmsg').textContent='Using Mapbox. Switch styles with the layer button on the map.'});
-      // if Mapbox refuses this token for the newer map type, fall back to the standard picture maps so there is always a map
-      g.on('error',e=>{const st=e?.error?.status;if((st===401||st===403)&&!mbRaster){mbRaster=true;useMapbox(mbArgs[0],mbArgs[1]);$('mbBox').hidden=false;$('mbShow').hidden=true;
-        $('mbmsg').textContent='Mapbox refused this token for the newer maps, so MotoMaps is using the standard Mapbox maps (town names may sit under your route). Paste your default public token (starts with pk.) to fix it.'}});
+      // If the newer maps can't be drawn (token refused, or this browser can't draw them), fall back to the
+      // standard picture maps so there is always a map, and say why.
+      let drawn=false,why='';
+      const fallback=reason=>{if(mbRaster||drawn)return;mbRaster=true;useMapbox(mbArgs[0],mbArgs[1]);$('mbBox').hidden=false;$('mbShow').hidden=true;
+        $('mbmsg').textContent=`Using the standard Mapbox maps (town names may sit under your route), because ${reason}.`};
+      g.once('load',()=>{drawn=true;$('mbmsg').textContent='Using Mapbox. Switch styles with the layer button on the map.'});
+      g.on('error',e=>{const st=e?.error?.status;why=(st?`Mapbox answered ${st}`:'')+(e?.error?.message?' '+e.error.message:'');
+        if(st===401||st===403)fallback('Mapbox refused this token for the newer maps. Paste your default public token (starts with pk.) to fix it')});
+      setTimeout(()=>fallback('the newer maps didn\'t finish loading'+(why?` (${why.trim()})`:'')),15000);
     }
   });
   return l;
@@ -268,7 +273,8 @@ function useMapbox(tok,custom){
     'Mapbox dark':mbGL('mapbox://styles/mapbox/dark-v11',tok),
     'Mapbox satellite':mbGL('mapbox://styles/mapbox/satellite-streets-v12',tok)});
   Object.entries(mbLayers).forEach(([n,l])=>layerCtl.addBaseLayer(l,n));
-  map.removeLayer(current);current=Object.values(mbLayers)[0];current.addTo(map);
+  map.removeLayer(current);current=Object.values(mbLayers)[0];
+  try{current.addTo(map)}catch(e){if(!mbRaster){mbRaster=true;useMapbox(tok,custom);$('mbmsg').textContent='Using the standard Mapbox maps, because this browser can\'t draw the newer ones ('+e.message+').';return}}
   if(!mbRaster)$('mbmsg').textContent='Loading Mapbox…';
   else{let ok=0,bad=0;current.on('tileload',()=>ok++);current.on('tileerror',()=>{if(++bad===3&&!ok){$('mbBox').hidden=false;$('mbShow').hidden=true;
     $('mbmsg').textContent='Mapbox refused this token. Check it is your default public token (starts with pk.).'}})}
