@@ -246,7 +246,7 @@ function mbPart(style,tok){
     const g=l.getMapboxMap();
     const setup=()=>{g.setFog(null);
       if(/streets|outdoors/.test(style))smallSuburbs(g);
-      const firstLabel=(g.getStyle().layers||[]).find(x=>x.type==='symbol')?.id;
+      const ls=(g.getStyle().layers||[]).filter(x=>!x.id.startsWith('mm-'));let k=ls.length;while(k>0&&ls[k-1].type==='symbol')k--;const firstLabel=ls[k]?.id; // above every road, below the names
       if(!g.getSource(ROUTE_SRC))g.addSource(ROUTE_SRC,{type:'geojson',data:routeGeo()});
       if(!g.getLayer('mm-route-case'))g.addLayer({id:'mm-route-case',type:'line',source:ROUTE_SRC,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#fff','line-width':9,'line-opacity':.9}},firstLabel);
       if(!g.getLayer('mm-route'))g.addLayer({id:'mm-route',type:'line',source:ROUTE_SRC,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#ff4d3d','line-width':5}},firstLabel);
