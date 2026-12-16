@@ -183,3 +183,9 @@ button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;fle
 #wps .wkm{flex:none;min-width:46px;text-align:right;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #wps li:focus-visible{outline:2px solid var(--via);outline-offset:1px}
 #wps .wkm.wkmhead{font-size:10.5px;line-height:1.15;white-space:normal;max-width:52px;font-style:italic}
+/* second line of a stop card: role, overnight moon and running km, leaving the top line for the address */
+.wname .wtitle{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wname small.wsub{display:flex;align-items:center;gap:6px}
+.wname small.wsub .nightbtn{width:22px;height:22px;min-width:0;padding:0;font-size:13px;line-height:1}
+.wname small.wsub .wkm{margin-left:auto;min-width:0;padding-right:4px}
+#wps .wkm.wkmhead{max-width:none;white-space:nowrap}

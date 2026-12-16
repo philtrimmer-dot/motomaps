@@ -416,9 +416,9 @@ function renderList(){
   ul.innerHTML=wps.map((w,i)=>(multi&&(i===0||isNight(i-1))?`<li class="dayhdr">Day ${dayOf(i)}</li>`:'')+`<li draggable="true" tabindex="0" data-i="${i}" data-k="${keyOf(w)}"${isNight(i)?' class="night"':''} title="Drag to reorder (or Alt + ↑/↓)">
     <span class="grip" aria-hidden="true">⠿</span>
     <span class="dot" style="background:${colorOf(i)}">${isNight(i)?'☾':labelOf(i)}</span>
-    <span class="wname">${esc(w.name||'Locating…')}<small>${ROLE_NAME[role(i)]}</small></span>
-    ${i>0&&i<wps.length-1?`<button class="ib nightbtn${isNight(i)?' on':''}" data-a="night" aria-pressed="${isNight(i)}" aria-label="${isNight(i)?'Not an overnight stop':'Make this an overnight stop'}" title="${isNight(i)?'Not an overnight stop':'Overnight stop (end of day)'}">☾</button>`:''}
-    <span class="wkm" data-i="${i}" title="Distance from the start of the trip"></span>
+    <span class="wname"><span class="wtitle">${esc(w.name||'Locating…')}</span><small class="wsub"><span>${ROLE_NAME[role(i)]}</span>
+      ${i>0&&i<wps.length-1?`<button class="ib nightbtn${isNight(i)?' on':''}" data-a="night" aria-pressed="${isNight(i)}" aria-label="${isNight(i)?'Not an overnight stop':'Make this an overnight stop'}" title="${isNight(i)?'Not an overnight stop':'Overnight stop (end of day)'}">☾</button>`:''}
+      <span class="wkm" data-i="${i}" title="Distance from the start of the trip"></span></small></span>
     <button class="ib" data-a="del" aria-label="Remove">✕</button></li>`+(multi&&(isNight(i)||i===wps.length-1)?`<li class="daytot" data-day="${dayOf(i+1)-(i===wps.length-1?0:1)}"></li>`:'')).join('');
   fillDayTotals();fillKms();
   // slide cards to their new places, like rearranging cards
