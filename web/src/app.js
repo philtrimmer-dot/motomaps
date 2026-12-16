@@ -402,20 +402,25 @@ function popMenu(title,sub,items){
 // ---------- snap clicked points onto a road you can ride ----------
 async function snapLL(lat,lng){
   try{
-    const j=await vpost('locate',{locations:[{lat:+lat.toFixed(6),lon:+lng.toFixed(6),search_filter:{min_road_class:'residential'}}],costing:'auto',verbose:false});
+    const j=await vpost('locate',{locations:[{lat:+lat.toFixed(6),lon:+lng.toFixed(6),search_filter:{min_road_class:'residential',exclude_ferry:true}}],costing:'auto',verbose:false});
     const e=j?.[0]?.edges?.[0];
     if(e&&isFinite(e.correlated_lat))return [e.correlated_lat,e.correlated_lon];
+    if(Array.isArray(j)&&j[0]&&!j[0].edges)return null; // the router answered: no road anywhere near (open sea)
   }catch{}
-  return [lat,lng];
+  return [lat,lng]; // router unreachable: keep the point where it was put
 }
-async function snapped(lat,lng){status('Finding the nearest road…');const p=await snapLL(lat,lng);status('');return p}
+// Ferries are fine for getting between islands (the route uses them), but a stop has to be somewhere you can ride to.
+const BOAT_LINES=['You can\'t ride there. You\'ll need a boat! 🚤','That\'s the sea, mate. Even an adventure bike draws the line somewhere. 🌊',
+  'No roads out there, just fish. 🐟 Pick a spot on land.','Nice try, but your bike isn\'t a jet ski. 🏍️💦'];
+function noRoadHere(){const t=BOAT_LINES[Math.floor(Math.random()*BOAT_LINES.length)];msg(t);setTimeout(()=>{status(t);setTimeout(()=>{if($('status').textContent===t)status('')},4000)},0)}
+async function snapped(lat,lng){status('Finding the nearest road…');const p=await snapLL(lat,lng);status('');if(!p)noRoadHere();return p}
 
 // ---------- rendering ----------
 function renderMarkers(){
   markers.forEach(m=>m.remove()); markers=[];
   wps.forEach((w,i)=>{
     const m=L.marker([w.lat,w.lng],{icon:iconFor(i),draggable:true,autoPan:true}).addTo(map);
-    m.on('dragend',async()=>{const p=m.getLatLng();const [a,b]=await snapped(p.lat,p.lng);const old=wps[i];wps[i]={lat:a,lng:b,name:'',...(old?.night?{night:true}:{})};nameIt(wps[i]);changed()});
+    m.on('dragend',async()=>{const p=m.getLatLng();const sp=await snapped(p.lat,p.lng);if(!sp){renderMarkers();return}const [a,b]=sp;const old=wps[i];wps[i]={lat:a,lng:b,name:'',...(old?.night?{night:true}:{})};nameIt(wps[i]);changed()});
     m.bindPopup(()=>popMenu(w.name||'Point '+labelOf(i),ROLE_NAME[role(i)],[
       role(i)!=='start'&&{icon:'▲',label:'Make start',run:()=>{openS=false;i?move(i,0):changed()}},
       role(i)!=='end'&&{icon:'▼',label:'Make end',run:()=>{openE=false;i!==wps.length-1?move(i,wps.length-1):changed()}},
@@ -600,7 +605,7 @@ async function dragVia(ll,leg){
       let c=[];all.forEach((x,i)=>{c=c.concat(i?x.slice(1):x)});
       casing.setLatLngs(c);line.setLatLngs(c);grab.setLatLngs(c);glRouteSync(c);
     }
-  }catch{const [x,y]=await snapLL(ll.lat,ll.lng);w.lat=x;w.lng=y}
+  }catch{const sp=await snapLL(ll.lat,ll.lng);if(!sp){g?.remove();gl?.remove();status('');noRoadHere();changed();return}w.lat=sp[0];w.lng=sp[1]}
   g?.remove();gl?.remove();
   if(wps[leg]!==a||wps[leg+1]!==b)return status(''); // the trip changed while this was working
   wps.splice(leg+1,0,w);nameIt(w);changed();
@@ -611,7 +616,7 @@ grab.bindTooltip('Drag to reshape the route',{sticky:true,className:'mm-tip',dir
 // right-click menu
 map.on('contextmenu',e=>{
   const ll=e.latlng;
-  const put=where=>async()=>{const [a,b]=await snapped(ll.lat,ll.lng);
+  const put=where=>async()=>{const sp=await snapped(ll.lat,ll.lng);if(!sp)return;const [a,b]=sp;
     const w={lat:a,lng:b,name:''};
     if(where==='via'){
       if(wps.length===1&&openS)wps.unshift(w);           // only an end so far: the via point goes before it
