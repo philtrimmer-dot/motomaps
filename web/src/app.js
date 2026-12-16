@@ -370,6 +370,7 @@ const status=t=>{const s=$('status');s.textContent=t||'';s.style.display=t?'bloc
 const msg=t=>{$('msg').textContent=t||''};
 
 const isNight=i=>i>0&&i<wps.length-1&&!!wps[i].night;
+const isFuel=i=>i>0&&i<wps.length-1&&!!wps[i].fuel; // planned fuel stop: the running km restarts here
 // A trip can grow from just a start (or just an end): until the other end is set, that end of the list is open
 // and the points there are via points.
 let [openS,openE]=store.get('mm.open',[false,false]);
@@ -420,7 +421,7 @@ function renderMarkers(){
   markers.forEach(m=>m.remove()); markers=[];
   wps.forEach((w,i)=>{
     const m=L.marker([w.lat,w.lng],{icon:iconFor(i),draggable:true,autoPan:true}).addTo(map);
-    m.on('dragend',async()=>{const p=m.getLatLng();const sp=await snapped(p.lat,p.lng);if(!sp){renderMarkers();return}const [a,b]=sp;const old=wps[i];wps[i]={lat:a,lng:b,name:'',...(old?.night?{night:true}:{})};nameIt(wps[i]);changed()});
+    m.on('dragend',async()=>{const p=m.getLatLng();const sp=await snapped(p.lat,p.lng);if(!sp){renderMarkers();return}const [a,b]=sp;const old=wps[i];wps[i]={lat:a,lng:b,name:'',...(old?.night?{night:true}:{}),...(old?.fuel?{fuel:true}:{})};nameIt(wps[i]);changed()});
     m.bindPopup(()=>popMenu(w.name||'Point '+labelOf(i),ROLE_NAME[role(i)],[
       role(i)!=='start'&&{icon:'▲',label:'Make start',run:()=>{openS=false;i?move(i,0):changed()}},
       role(i)!=='end'&&{icon:'▼',label:'Make end',run:()=>{openE=false;i!==wps.length-1?move(i,wps.length-1):changed()}},
@@ -442,6 +443,7 @@ function renderList(){
     <span class="dot" style="background:${colorOf(i)}">${isNight(i)?'☾':labelOf(i)}</span>
     <span class="wname"><span class="wtitle">${esc(w.name||'Locating…')}</span><small class="wsub"><span>${ROLE_NAME[role(i)]}</span>
       ${i>0&&i<wps.length-1?`<button class="ib nightbtn${isNight(i)?' on':''}" data-a="night" aria-pressed="${isNight(i)}" aria-label="${isNight(i)?'Not an overnight stop':'Make this an overnight stop'}" title="${isNight(i)?'Not an overnight stop':'Overnight stop (end of day)'}">☾</button>`:''}
+      ${i>0&&i<wps.length-1?`<button class="ib fuelbtn${isFuel(i)?' on':''}" data-a="fuel" aria-pressed="${isFuel(i)}" aria-label="${isFuel(i)?'Not a fuel stop':'Make this a fuel stop'}" title="${isFuel(i)?'Not a fuel stop':'Fuel stop: restart the km count here'}">⛽</button>`:''}
       <span class="wkm" data-i="${i}" title="Distance from the start of the trip"></span></small></span>
     <button class="ib" data-a="del" aria-label="Remove">✕</button></li>`+(multi&&(isNight(i)||i===wps.length-1)?`<li class="daytot" data-day="${dayOf(i+1)-(i===wps.length-1?0:1)}"></li>`:'')).join('');
   fillDayTotals();fillKms();
@@ -461,7 +463,7 @@ $('wps').addEventListener('click',e=>{
   const b=e.target.closest('button');const li=e.target.closest('li[data-i]');if(!li)return;
   const i=+li.dataset.i;
   if(!b){map.panTo([wps[i].lat,wps[i].lng]);markers[i]?.openPopup();return}
-  if(b.dataset.a==='night')toggleNight(i);else removeAt(i);
+  if(b.dataset.a==='night')toggleNight(i);else if(b.dataset.a==='fuel')toggleFuel(i);else removeAt(i);
 });
 // Alt + up/down arrow moves the focused stop, for people who'd rather not drag
 $('wps').addEventListener('keydown',e=>{const li=e.target.closest('li[data-i]');if(!li||!e.altKey||!/^Arrow(Up|Down)$/.test(e.key))return;
@@ -478,6 +480,7 @@ function renderStats(){
   renderDays();
 }
 function toggleNight(i){wps[i].night=!wps[i].night;changed()}
+function toggleFuel(i){wps[i].fuel=!wps[i].fuel;if(!wps[i].fuel)delete wps[i].fuel;changed()}
 function stopName(w){return (w?.name||'').split(',')[0].trim()||'point'}
 // small day totals under each day's last stop in the waypoint list; the big boxes stay whole-trip
 let dayTotals=[];
@@ -492,9 +495,9 @@ let legDist=null;
 function fillKms(){
   let run=0;
   document.querySelectorAll('#wps .wkm').forEach(el=>{const i=+el.dataset.i;
-    if(i===0){run=0;el.textContent=wps.length>1?'Kms from start':'';el.classList.add('wkmhead');return}
+    if(i===0){run=0;el.textContent=wps.length>1?(wps.some((w,k)=>isFuel(k))?'Kms since fuel':'Kms from start'):'';el.classList.add('wkmhead');return}
     if(!legDist||legDist.length!==wps.length-1){el.textContent='';return}
-    run+=legDist[i-1];el.textContent=Math.round(run/1000)+' km'});
+    run+=legDist[i-1];el.textContent=Math.round(run/1000)+' km';if(isFuel(i))run=0});
 }
 function fillDayTotals(){
   document.querySelectorAll('#wps li.daytot').forEach(li=>{const d=dayTotals.find(x=>x.day===+li.dataset.day);
@@ -919,7 +922,7 @@ async function saveRide(asCopy,quiet){
     const old0=t.find(x=>x.id===keep),n=await askName(name&&old0&&name.toLowerCase()!==old0.name.toLowerCase()?name:`${name||'Ride'} copy`,'Save as a new ride','The ride you opened stays as it was. Give this copy its own name.');
     if(!n){curId=keep;return false}
     curId=newId();t=trips();
-    const rec={id:curId,name:n,wps:wps.map(({lat,lng,name,night})=>night?{lat,lng,name,night:true}:{lat,lng,name}),mode,...(openS||openE?{open:[openS,openE]}:{}),dist:routeInfo?.distance||0,time:routeInfo?.duration||0,
+    const rec={id:curId,name:n,wps:wps.map(({lat,lng,name,night,fuel})=>({lat,lng,name,...(night?{night:true}:{}),...(fuel?{fuel:true}:{})})),mode,...(openS||openE?{open:[openS,openE]}:{}),dist:routeInfo?.distance||0,time:routeInfo?.duration||0,
       line:packLine(routeCoords),created:Date.now(),saved:Date.now()};
     t.unshift(rec);store.set('mm.trips',t);$('tname').value=n;dirty=false;persistState();renderTrips();if(!$('rides').hidden)renderRides();
     msg(`Saved a copy as “${n}”. You're now editing the copy.`);return true}
@@ -932,7 +935,7 @@ async function saveRide(asCopy,quiet){
     if(!name)return false;
   }
   t=trips();const k=t.findIndex(x=>x.id===curId);
-  const rec={id:curId,name,wps:wps.map(({lat,lng,name,night})=>night?{lat,lng,name,night:true}:{lat,lng,name}),mode,...(openS||openE?{open:[openS,openE]}:{}),dist:routeInfo?.distance||0,time:routeInfo?.duration||0,
+  const rec={id:curId,name,wps:wps.map(({lat,lng,name,night,fuel})=>({lat,lng,name,...(night?{night:true}:{}),...(fuel?{fuel:true}:{})})),mode,...(openS||openE?{open:[openS,openE]}:{}),dist:routeInfo?.distance||0,time:routeInfo?.duration||0,
     line:packLine(routeCoords),created:k>=0?(t[k].created||t[k].saved):Date.now(),saved:Date.now(),
     ver:k>=0?(t[k].ver||0)+(dirty?1:0):0}; // count a new version only when something changed
   if(k>=0)t[k]=rec;else t.unshift(rec);
