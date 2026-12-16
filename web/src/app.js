@@ -252,7 +252,11 @@ const GLMap=L.Layer.extend({
     this._c=L.DomUtil.create('div','mm-gl');m.getContainer().prepend(this._c);
     const c=m.getCenter();
     this._g=new mapboxgl.Map({container:this._c,style:this.o.style,accessToken:this.o.accessToken,interactive:false,attributionControl:false,
-      projection:'mercator',center:[c.lng,c.lat],zoom:m.getZoom()-1,fadeDuration:150});
+      projection:'mercator',center:[c.lng,c.lat],zoom:m.getZoom()-1,fadeDuration:150,
+      // Browsers kept old "refused" answers for some map tiles from before the token fix, which left blank patches.
+      // A small marker on tile addresses makes them fresh requests.
+      transformRequest:(url,type)=>type==='Tile'&&url.startsWith('https://api.mapbox.com/')?{url:url+(url.includes('?')?'&':'?')+'mm=2'}:{url}});
+    window.__mmgl=this._g; // handy for checking the map from the browser console
   },
   onRemove(){this._g.remove();this._c.remove()},
   getMapboxMap(){return this._g},
