@@ -405,7 +405,7 @@ async function snapLL(lat,lng){
     const j=await vpost('locate',{locations:[{lat:+lat.toFixed(6),lon:+lng.toFixed(6),search_filter:{min_road_class:'residential',exclude_ferry:true}}],costing:'auto',verbose:false});
     const e=j?.[0]?.edges?.[0];
     if(e&&isFinite(e.correlated_lat))return [e.correlated_lat,e.correlated_lon];
-    if(Array.isArray(j)&&j[0]&&!j[0].edges)return null; // the router answered: no road anywhere near (open sea)
+    if(Array.isArray(j)&&j[0]&&!j[0].edges?.length)return null; // the router answered: no road anywhere near (open sea)
   }catch{}
   return [lat,lng]; // router unreachable: keep the point where it was put
 }
