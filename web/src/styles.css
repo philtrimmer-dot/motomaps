@@ -1,6 +1,6 @@
 :root{
   --bg:#0f2a33;--panel:#123540;--line:#24505c;--ink:#f2f5f3;--mute:#9fb8bd;
-  --accent:#ff4d3d;--go:#3ddc97;--end:#ffb020;--via:#5ab8ff;--route:#ff4d3d;
+  --accent:#ff4d3d;--go:#3ddc97;--end:#e5484d;--stop:#ffb020;--via:#5ab8ff;--route:#ff4d3d;
 }
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
@@ -77,7 +77,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #dlg p{margin:0 0 12px;color:var(--mute);font-size:14px;line-height:1.4}
 #dlg input{width:100%;box-sizing:border-box;margin-bottom:12px}
 #dlg .row{justify-content:flex-end;gap:8px}
-#saveState.dirty{color:var(--end)}
+#saveState.dirty{color:var(--stop)}
 .pill.done{background:rgba(47,123,255,.25);color:#cfe0ff}
 .rcard{background:#0b2027;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
 .rcard:hover{border-color:var(--via)}
@@ -131,7 +131,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #wps li.night{border-color:rgba(180,140,255,.45)}
 .nightbtn{opacity:.45}
 .nightbtn:hover{opacity:1}
-.nightbtn.on{opacity:1;color:var(--night)}
+.nightbtn.on{opacity:1;color:var(--stop)}
 #dayStats{margin-top:10px;background:var(--panel);border-radius:12px;padding:10px 12px}
 #dayStats .dhead{font:600 12px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}
 .drow{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:13.5px}

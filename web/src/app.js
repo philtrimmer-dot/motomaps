@@ -380,10 +380,11 @@ function role(i){const n=wps.length;
   if(i===n-1&&!openE)return 'end';
   return isNight(i)?'night':'via';}
 const ROLE_NAME={start:'Start',end:'End',night:'Overnight stop',via:'Via point'};
-function colorOf(i){return {start:'var(--go)',end:'var(--end)',night:'var(--night)',via:'var(--via)'}[role(i)]}
+// start green, end red, overnight and fuel stops yellow, other stops blue
+function colorOf(i){const r=role(i);return r==='via'&&isFuel(i)?'var(--stop)':{start:'var(--go)',end:'var(--end)',night:'var(--stop)',via:'var(--via)'}[r]}
 function labelOf(i){const r=role(i);return r==='start'?'S':r==='end'?'E':String(i+(openS?1:0))}
 function iconFor(i){
-  const c={start:'#3ddc97',end:'#ffb020',night:'#b48cff',via:'#5ab8ff'}[role(i)];
+  const r=role(i),c=r==='via'&&isFuel(i)?'#ffb020':{start:'#3ddc97',end:'#e5484d',night:'#ffb020',via:'#5ab8ff'}[r];
   return L.divIcon({className:'',iconSize:[30,30],iconAnchor:[15,36],popupAnchor:[0,-30],
     html:`<div class="pin" style="background:${c}"><i>${isNight(i)?'☾':labelOf(i)}</i></div>`});
 }
