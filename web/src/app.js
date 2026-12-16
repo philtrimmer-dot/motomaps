@@ -882,12 +882,22 @@ async function askName(start,title,text){
 }
 // Ride name with its edit count, e.g. "Hamilton to Rotorua (V.2)". The first save has no number.
 const vName=x=>x.name+(x.ver?` (V.${x.ver})`:'');
-async function saveRide(asCopy){
+async function saveRide(asCopy,quiet){
   if(wps.length<2){msg('Add at least a start and an end first.');return false}
   let t=trips(),name=$('tname').value.trim();
-  // Save as: keep the saved ride as it was and save this one as a new ride under a new name
+  // Saving over a ride that's already saved always asks first, so nothing is overwritten by accident.
+  // A changed name is offered as the new ride's name.
+  if(!asCopy&&curId&&!quiet){const old=t.find(x=>x.id===curId);
+    if(old){const renamed=name&&name.toLowerCase()!==old.name.toLowerCase();
+      if(!dirty&&!renamed){msg(`No changes to save. “${vName(old)}” is up to date.`);return true}
+      const r=await ask({title:`Update “${vName(old)}”?`,
+        text:renamed?`You changed the name to “${name}”. Update the saved ride (and rename it), or keep it as it was and save this as a new ride?`
+          :'Update the saved ride with your changes, or keep it as it was and save this as a new ride?',
+        buttons:[{label:'Cancel',v:null},{label:'Save as new ride',v:'copy'},{label:'Update',v:'update',pri:1,cls:'good'}]});
+      if(!r)return false;
+      if(r.v==='copy')asCopy=true}}
   if(asCopy&&curId){const keep=curId;curId=null;
-    const n=await askName(`${name||'Ride'} copy`,'Save as a new ride','The ride you opened stays as it was. Give this copy its own name.');
+    const old0=t.find(x=>x.id===keep),n=await askName(name&&old0&&name.toLowerCase()!==old0.name.toLowerCase()?name:`${name||'Ride'} copy`,'Save as a new ride','The ride you opened stays as it was. Give this copy its own name.');
     if(!n){curId=keep;return false}
     curId=newId();t=trips();
     const rec={id:curId,name:n,wps:wps.map(({lat,lng,name,night})=>night?{lat,lng,name,night:true}:{lat,lng,name}),mode,...(openS||openE?{open:[openS,openE]}:{}),dist:routeInfo?.distance||0,time:routeInfo?.duration||0,
@@ -917,7 +927,7 @@ async function guardUnsaved(){
   const a=await ask({title:r?`Save changes to “${r.name}”?`:'Save this ride?',
     text:r?'You have changes that aren\'t saved yet.':'This ride hasn\'t been saved. Save it, or scrap it and carry on?',
     buttons:[{label:'Cancel',v:null},{label:'Scrap it',v:'scrap',cls:'bad'},{label:'Save',v:'save',pri:1,cls:'good'}]});
-  if(!a)return false;if(a.v==='save')return await saveRide();return true;
+  if(!a)return false;if(a.v==='save')return await saveRide(false,true);return true;
 }
 function loadRec(x){
   wps=x.wps.map(w=>({...w}));[openS,openE]=x.open||[false,false];mode=x.mode==='twisty'?'nohwy':(x.mode||'fast');
@@ -937,7 +947,6 @@ function renderTrips(){
   $('trips').innerHTML=t.length?t.map((x,i)=>`<li data-i="${i}"><span class="wname" data-a="load">${esc(vName(x))}<small>${x.wps.length} points${x.dist?' · '+fmtDist(x.dist):''} · ${esc(x.mode||'fast')}</small></span><button class="ib" data-a="del" aria-label="Delete trip">✕</button></li>`).join(''):'<li style="color:var(--mute)">No saved trips yet.</li>';
 }
 $('bSave').onclick=()=>saveRide();
-$('bSaveAs').onclick=()=>saveRide(true);
 $('trips').addEventListener('click',e=>{
   const li=e.target.closest('li[data-i]');if(!li)return;const i=+li.dataset.i;const t=trips();
   const a=e.target.closest('[data-a]')?.dataset.a;
