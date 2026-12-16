@@ -256,7 +256,9 @@ function mbPart(style,tok,labels){
   });
   return l;
 }
-let mbRaster=false,mbArgs=[];
+// Two-copy GL drawing (names above route) is paused: it doubled loading. Raster tiles for now.
+const USE_GL=false;
+let mbRaster=!USE_GL,mbArgs=[];
 const mbGL=(style,tok)=>mbRaster?mbTiles(style.replace('mapbox://styles/',''),tok):L.layerGroup([mbPart(style,tok,false),mbPart(style,tok,true)]);
 function useMapbox(tok,custom){
   mbArgs=[tok,custom];
@@ -279,7 +281,7 @@ function useMapbox(tok,custom){
 function showMbState(){const t=store.get('mm.mbkey','');$('bMbShare').hidden=!t;$('mbBox').hidden=!!t;$('mbShow').hidden=!t;$('bMbOff').hidden=!t;$('mbkey').placeholder=t?'Mapbox token saved':'Paste your Mapbox public token (pk.…)';$('mbstyle').value=store.get('mm.mbstyle','')}
 $('bMb').onclick=()=>{const t=$('mbkey').value.trim()||store.get('mm.mbkey','');
   if(!/^pk\./.test(t)){$('mbmsg').textContent='That doesn\'t look like a public token. It should start with pk.';return}
-  store.set('mm.mbkey',t);store.set('mm.mbstyle',$('mbstyle').value.trim());$('mbkey').value='';showMbState();mbRaster=false;useMapbox(t,store.get('mm.mbstyle',''))};
+  store.set('mm.mbkey',t);store.set('mm.mbstyle',$('mbstyle').value.trim());$('mbkey').value='';showMbState();mbRaster=!USE_GL;useMapbox(t,store.get('mm.mbstyle',''))};
 $('bMbOff').onclick=()=>{localStorage.removeItem('mm.mbkey');localStorage.removeItem('mm.mbstyle');showMbState();
   $('mbmsg').textContent='Token removed. Reopen MotoMaps to go back to the free maps.'};
 $('bMbShare').onclick=async()=>{
