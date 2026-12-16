@@ -468,7 +468,8 @@ let legDist=null;
 function fillKms(){
   let run=0;
   document.querySelectorAll('#wps .wkm').forEach(el=>{const i=+el.dataset.i;
-    if(i===0||!legDist||legDist.length!==wps.length-1){el.textContent='';if(i===0)run=0;return}
+    if(i===0){run=0;el.textContent=wps.length>1?'Kms from start':'';el.classList.add('wkmhead');return}
+    if(!legDist||legDist.length!==wps.length-1){el.textContent='';return}
     run+=legDist[i-1];el.textContent=Math.round(run/1000)+' km'});
 }
 function fillDayTotals(){
