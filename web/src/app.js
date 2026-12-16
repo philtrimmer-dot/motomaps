@@ -227,32 +227,42 @@ function mbTiles(stylePath,tok){
 // Mapbox maps are drawn twice from the same style: the map itself under your route, and just its
 // labels (town names, road names and numbers) in a layer above the route, so the red line never hides them.
 map.createPane('mbLabels').style.zIndex=450;map.getPane('mbLabels').style.pointerEvents='none';
-// Make roads stand out more on the streets and outdoors maps: darker road edges, a little wider,
-// and country roads drawn grey (not white) when zoomed out, so they show against the paddocks.
-function boldRoads(g){
+// MotoMaps' own clean, light look (built on Mapbox streets): flat pale-grey land, soft green parks,
+// light blue water, white roads with fine grey edges, blue-grey highways, and quiet grey place names.
+const CLEAN={land:'hsl(40, 9%, 95%)',park:'hsl(140, 45%, 88%)',water:'hsl(200, 70%, 78%)',edge:'hsl(220, 10%, 80%)',
+  hwy:'hsl(220, 24%, 66%)',hwyEdge:'hsl(220, 22%, 56%)',text:'hsl(220, 6%, 38%)'};
+function cleanRoads(g){
+  const set=(id,k,v)=>{if(g.getLayer(id))g.setPaintProperty(id,k,v)};
+  const hide=id=>{if(g.getLayer(id))g.setLayoutProperty(id,'visibility','none')};
+  set('land','background-color',CLEAN.land);
+  ['landcover','hillshade','land-structure-polygon','water-shadow','waterway-shadow','water-depth'].forEach(hide);
+  set('national-park','fill-color',CLEAN.park);set('national-park','fill-opacity',0.8);
+  set('landuse','fill-color',['match',['get','class'],['park','pitch','grass','wood','scrub','cemetery','golf_course'],CLEAN.park,'hsl(40, 12%, 92%)']);
+  set('water','fill-color',CLEAN.water);set('waterway','line-color',CLEAN.water);
+  set('building','fill-color','hsl(40, 6%, 90%)');
   g.getStyle().layers.forEach(l=>{
     if(l.type!=='line'||!/^(road|bridge|tunnel)-/.test(l.id)||/path|steps|pedestrian|rail|construction/.test(l.id))return;
-    if(/-case$/.test(l.id)&&!/motorway|major-link/.test(l.id))g.setPaintProperty(l.id,'line-color','hsl(220, 8%, 52%)');
-    const w=g.getPaintProperty(l.id,'line-width');if(w!==undefined)g.setPaintProperty(l.id,'line-width',['*',1.35,w]);
-    const c=g.getPaintProperty(l.id,'line-color');
-    if(c!==undefined&&/^(road|bridge|tunnel)-(minor|street|street-low|secondary-tertiary)$/.test(l.id))
-      g.setPaintProperty(l.id,'line-color',['step',['zoom'],'hsl(25, 7%, 55%)',13,c]);
+    const big=/motorway|trunk|primary|major-link/.test(l.id),edge=/-case$/.test(l.id);
+    // white roads need their grey edges to show on pale land; zoomed out (no edges drawn) small roads are drawn light grey instead
+    set(l.id,'line-color',big?(edge?CLEAN.hwyEdge:CLEAN.hwy):(edge?CLEAN.edge:['step',['zoom'],'hsl(220, 8%, 76%)',13,'hsl(0, 0%, 100%)']));
+    const w=g.getPaintProperty(l.id,'line-width');if(w!==undefined)set(l.id,'line-width',['*',big?1.2:1.15,w]);
   });
 }
 // Suburb names (Nawton, Claudelands…) a little smaller and darker
-function smallSuburbs(g){
+function smallSuburbs(g,clean){
+  if(clean)['road-label','settlement-minor-label'].forEach(id=>{if(g.getLayer(id))g.setPaintProperty(id,'text-color',CLEAN.text)});
   if(!g.getLayer('settlement-subdivision-label'))return;
   const sz=g.getLayoutProperty('settlement-subdivision-label','text-size');
   if(sz!==undefined)g.setLayoutProperty('settlement-subdivision-label','text-size',['*',0.85,sz]);
   g.setPaintProperty('settlement-subdivision-label','text-color','hsl(220, 25%, 30%)');
 }
-function mbPart(style,tok,labels){
+function mbPart(style,tok,labels,look){
   const l=L.mapboxGL({accessToken:tok,style,projection:'mercator',pane:labels?'mbLabels':'tilePane',interactive:false,attribution:labels?'':MBATTR});
   l.on('add',()=>{
     const g=l.getMapboxMap();
     // flat map with no haze, so the label layer stays see-through
     const split=()=>{g.setFog(null);(g.getStyle().layers||[]).forEach(x=>{if((x.type==='symbol')!==labels)g.setLayoutProperty(x.id,'visibility','none')});
-      if(/streets|outdoors/.test(style))labels?smallSuburbs(g):boldRoads(g)};
+      if(/streets|outdoors/.test(style))labels?smallSuburbs(g,look==='clean'):look==='clean'&&cleanRoads(g)};
     if(g.isStyleLoaded())split();else g.once('style.load',split);
     if(!labels){
       // If the newer maps can't be drawn (token refused, or this browser can't draw them), fall back to the
@@ -269,11 +279,12 @@ function mbPart(style,tok,labels){
   return l;
 }
 let mbRaster=false,mbArgs=[];
-const mbGL=(style,tok)=>mbRaster?mbTiles(style.replace('mapbox://styles/',''),tok):L.layerGroup([mbPart(style,tok,false),mbPart(style,tok,true)]);
+const mbGL=(style,tok,look)=>mbRaster?mbTiles(style.replace('mapbox://styles/',''),tok):L.layerGroup([mbPart(style,tok,false,look),mbPart(style,tok,true,look)]);
 function useMapbox(tok,custom){
   mbArgs=[tok,custom];
   if(mbLayers){Object.values(mbLayers).forEach(l=>{layerCtl.removeLayer(l);map.removeLayer(l)})}
-  mbLayers={'Mapbox streets':mbGL('mapbox://styles/mapbox/streets-v12',tok)}; // the default map
+  mbLayers={'MotoMaps clean':mbGL('mapbox://styles/mapbox/streets-v12',tok,'clean'), // the default map
+    'Mapbox streets':mbGL('mapbox://styles/mapbox/streets-v12',tok)};
   const m=/^mapbox:\/\/styles\/([^/]+\/[^/?#]+)/.exec((custom||'').trim())||/styles\/v1\/([^/]+\/[^/?#]+)/.exec((custom||'').trim());
   if(m)mbLayers['My Mapbox style']=mbGL('mapbox://styles/'+m[1],tok);
   Object.assign(mbLayers,{
