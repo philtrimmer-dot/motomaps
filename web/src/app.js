@@ -418,7 +418,7 @@ function renderList(){
     <span class="dot" style="background:${colorOf(i)}">${isNight(i)?'☾':labelOf(i)}</span>
     <span class="wname">${esc(w.name||'Locating…')}<small>${ROLE_NAME[role(i)]}</small></span>
     ${i>0&&i<wps.length-1?`<button class="ib nightbtn${isNight(i)?' on':''}" data-a="night" aria-pressed="${isNight(i)}" aria-label="${isNight(i)?'Not an overnight stop':'Make this an overnight stop'}" title="${isNight(i)?'Not an overnight stop':'Overnight stop (end of day)'}">☾</button>`:''}
-    <span class="wkm" data-i="${i}" title="Distance from the start of the day"></span>
+    <span class="wkm" data-i="${i}" title="Distance from the start of the trip"></span>
     <button class="ib" data-a="del" aria-label="Remove">✕</button></li>`+(multi&&(isNight(i)||i===wps.length-1)?`<li class="daytot" data-day="${dayOf(i+1)-(i===wps.length-1?0:1)}"></li>`:'')).join('');
   fillDayTotals();fillKms();
   // slide cards to their new places, like rearranging cards
@@ -463,13 +463,13 @@ function renderDays(){
   $('statsNote').textContent=multi?`${dayRanges(wps).length} days`:'';
   fillDayTotals();
 }
-// Running distance at each stop, counted from the start of that day, to help plan fuel stops
+// Running distance at each stop, counted from the start of the trip, to help plan fuel stops
 let legDist=null;
 function fillKms(){
   let run=0;
   document.querySelectorAll('#wps .wkm').forEach(el=>{const i=+el.dataset.i;
     if(i===0||!legDist||legDist.length!==wps.length-1){el.textContent='';if(i===0)run=0;return}
-    run+=legDist[i-1];el.textContent=Math.round(run/1000)+' km';if(isNight(i))run=0});
+    run+=legDist[i-1];el.textContent=Math.round(run/1000)+' km'});
 }
 function fillDayTotals(){
   document.querySelectorAll('#wps li.daytot').forEach(li=>{const d=dayTotals.find(x=>x.day===+li.dataset.day);
