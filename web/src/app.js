@@ -880,6 +880,8 @@ async function askName(start,title,text){
     return name;
   }
 }
+// Ride name with its edit count, e.g. "Hamilton to Rotorua (V.2)". The first save has no number.
+const vName=x=>x.name+(x.ver?` (V.${x.ver})`:'');
 async function saveRide(asCopy){
   if(wps.length<2){msg('Add at least a start and an end first.');return false}
   let t=trips(),name=$('tname').value.trim();
@@ -902,10 +904,11 @@ async function saveRide(asCopy){
   }
   t=trips();const k=t.findIndex(x=>x.id===curId);
   const rec={id:curId,name,wps:wps.map(({lat,lng,name,night})=>night?{lat,lng,name,night:true}:{lat,lng,name}),mode,...(openS||openE?{open:[openS,openE]}:{}),dist:routeInfo?.distance||0,time:routeInfo?.duration||0,
-    line:packLine(routeCoords),created:k>=0?(t[k].created||t[k].saved):Date.now(),saved:Date.now()};
+    line:packLine(routeCoords),created:k>=0?(t[k].created||t[k].saved):Date.now(),saved:Date.now(),
+    ver:k>=0?(t[k].ver||0)+(dirty?1:0):0}; // count a new version only when something changed
   if(k>=0)t[k]=rec;else t.unshift(rec);
   store.set('mm.trips',t);$('tname').value=name;dirty=false;persistState();renderTrips();if(!$('rides').hidden)renderRides();
-  msg(`Saved “${name}”.`);return true;
+  msg(`Saved “${vName(rec)}”.`);return true;
 }
 // true = carry on, false = user cancelled
 async function guardUnsaved(){
@@ -931,7 +934,7 @@ $('tname').addEventListener('input',()=>{if(wps.length)markDirty()});
 // route line kept with each saved ride (thinned and encoded) so My rides can preview it without routing again
 function renderTrips(){
   const t=trips();
-  $('trips').innerHTML=t.length?t.map((x,i)=>`<li data-i="${i}"><span class="wname" data-a="load">${esc(x.name)}<small>${x.wps.length} points${x.dist?' · '+fmtDist(x.dist):''} · ${esc(x.mode||'fast')}</small></span><button class="ib" data-a="del" aria-label="Delete trip">✕</button></li>`).join(''):'<li style="color:var(--mute)">No saved trips yet.</li>';
+  $('trips').innerHTML=t.length?t.map((x,i)=>`<li data-i="${i}"><span class="wname" data-a="load">${esc(vName(x))}<small>${x.wps.length} points${x.dist?' · '+fmtDist(x.dist):''} · ${esc(x.mode||'fast')}</small></span><button class="ib" data-a="del" aria-label="Delete trip">✕</button></li>`).join(''):'<li style="color:var(--mute)">No saved trips yet.</li>';
 }
 $('bSave').onclick=()=>saveRide();
 $('bSaveAs').onclick=()=>saveRide(true);
@@ -1026,10 +1029,10 @@ function renderRides(){
     const m=new Date(x.saved||Date.now()).toLocaleDateString('en-NZ',{month:'long',year:'numeric'});
     if(m!==last){html+=`<div class="rmonth">${esc(m)}</div>`;last=m}
     if(x.kind==='done'){const st=x.stats||{};
-      html+=`<div class="rcard${rSel===x.id?' sel':''}" role="listitem" tabindex="0" data-n="${n}"><b>${esc(x.name)}</b><div class="pills">`+
+      html+=`<div class="rcard${rSel===x.id?' sel':''}" role="listitem" tabindex="0" data-n="${n}"><b>${esc(vName(x))}</b><div class="pills">`+
         `<span class="pill">${esc(new Date(x.date).toLocaleDateString('en-NZ',{day:'numeric',month:'short'}))}</span>`+(x.dist?`<span class="pill">${fmtDist(x.dist)}</span>`:'')+
         (st.moving?`<span class="pill">${fmtTime(st.moving)}</span>`:'')+(st.climb?`<span class="pill">↑ ${Math.round(st.climb)} m</span>`:'')+`</div></div>`;return}
-    html+=`<div class="rcard${rSel===(x.id||'cur')?' sel':''}" role="listitem" tabindex="0" data-n="${n}"><b>${esc(x.name)}</b><div class="pills">`+
+    html+=`<div class="rcard${rSel===(x.id||'cur')?' sel':''}" role="listitem" tabindex="0" data-n="${n}"><b>${esc(vName(x))}</b><div class="pills">`+
       (x.i<0?'<span class="pill now">Not saved</span>':'')+progressPills(x)+
       (x.dist?`<span class="pill">${fmtDist(x.dist)}</span>`:'')+(x.time?`<span class="pill">${fmtTime(x.time)}</span>`:'')+
       `<span class="pill">${{fast:'Fastest',short:'Shortest',nohwy:'No highways'}[x.mode==='twisty'?'nohwy':x.mode]||'Fastest'}</span></div></div>`;
@@ -1045,7 +1048,7 @@ function previewRide(x){
   rLine.setLatLngs(coords);rCase.setLatLngs(coords);
   if(coords.length>1)rMap.fitBounds(L.latLngBounds(coords),{padding:[24,24],animate:false});
   const d=new Date(x.saved||Date.now()).toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'numeric'});
-  $('rInfo').innerHTML=`<h3>${esc(x.name)}</h3><div class="pills">`+(x.dist?`<span class="pill">${fmtDist(x.dist)}</span>`:'')+
+  $('rInfo').innerHTML=`<h3>${esc(vName(x))}</h3><div class="pills">`+(x.dist?`<span class="pill">${fmtDist(x.dist)}</span>`:'')+
     (x.time?`<span class="pill">${fmtTime(x.time)}</span>`:'')+`<span class="pill">${x.wps.length} points</span><span class="pill">${x.i<0?'Not saved yet':'Saved '+esc(d)}</span></div>`+
     (x.line?'':'<p class="hint">Straight-line sketch. Open this ride once and its real route is saved for the preview.</p>')+
     `<div class="row"><button type="button" class="pri" data-r="open">${x.i<0?'Back to planning':'Open ride'}</button>`+
@@ -1071,7 +1074,7 @@ function previewDone(x){
     `<div class="rstats">${box(x.dist?fmtDist(x.dist):'–','Distance')}${box(st.moving?fmtTime(st.moving):'–','Riding time')}${box(st.avg?Math.round(st.avg)+' km/h':'–','Average speed')}`+
     `${box(st.max?Math.round(st.max)+' km/h':'–','Top speed')}${box(st.climb?Math.round(st.climb).toLocaleString('en-NZ')+' m':'–','Climbing')}${box(st.elapsed?fmtTime(st.elapsed):'–','Total time')}</div>`+
     (st.moving?'':'<p class="hint">Speed and elevation appear for rides recorded on a GPS or phone. This one was marked as ridden from its plan.</p>')+
-    (plan?`<p class="hint">Planned as “${esc(plan.name)}”. Your plan isn't changed by what you actually rode.</p>`:'')+
+    (plan?`<p class="hint">Planned as “${esc(vName(plan))}”. Your plan isn't changed by what you actually rode.</p>`:'')+
     `<div class="row"><button type="button" class="pri" data-r="show">Show on map</button><button type="button" data-r="ddel">Delete</button></div>`;
   $('rInfo')._ride=x;
 }
