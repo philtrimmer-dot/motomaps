@@ -216,3 +216,6 @@ button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;fle
 .fuelbtn:hover{opacity:1}
 .fuelbtn.on{opacity:1;filter:drop-shadow(0 0 3px #ffb020)}
 .wname small.wsub .fuelbtn{width:18px;height:16px;min-width:0;padding:0;font-size:12px;line-height:1}
+/* moon and fuel pump: small, no hover box, so they never spill over the address */
+.wname small.wsub .ib{min-height:0;min-width:0;background:transparent!important;border-radius:0}
+.wname small.wsub .ib:hover{background:transparent;transform:scale(1.15)}
