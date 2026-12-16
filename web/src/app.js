@@ -309,8 +309,8 @@ function mbPart(style,tok){
   l.on('remove',()=>{if(glMap===l.getMapboxMap?.())glMap=null;glRouteShow(false)});
   return l;
 }
-// The single Mapbox map (names above the route) is only switched on at the /test2/ address until the token rule is sorted.
-const USE_GL=/\/test2\//.test(location.pathname);
+// The single Mapbox map (names above the route) is on everywhere; it falls back to picture tiles if a browser can't draw it.
+const USE_GL=true;
 let mbRaster=!USE_GL,mbArgs=[];
 const mbGL=(style,tok)=>mbRaster?mbTiles(style.replace('mapbox://styles/',''),tok):mbPart(style,tok);
 function useMapbox(tok,custom){
