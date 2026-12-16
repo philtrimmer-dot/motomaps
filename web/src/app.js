@@ -235,7 +235,11 @@ function smallSuburbs(g){
   const shrink=e=>!Array.isArray(e)?k(e):e[0]==='interpolate'?[...e.slice(0,3),...e.slice(3).map((v,i)=>i%2?k(v):v)]
     :e[0]==='step'?[e[0],e[1],k(e[2]),...e.slice(3).map((v,i)=>i%2?k(v):v)]:k(e);
   if(sz!==undefined)g.setLayoutProperty('settlement-subdivision-label','text-size',shrink(sz));
-  g.setPaintProperty('settlement-subdivision-label','text-color','hsl(220, 25%, 30%)');
+  g.setPaintProperty('settlement-subdivision-label','text-color','hsl(220, 30%, 0%)'); // black, like town names
+  // a soft green land colour so the white roads stand out
+  const green='hsl(95, 32%, 85%)';
+  if(g.getLayer('land'))g.setPaintProperty('land','background-color',green);
+  if(g.getLayer('land-structure-polygon'))g.setPaintProperty('land-structure-polygon','fill-color',green);
 }
 // One Mapbox map, with the route drawn inside it just under the names (like Google Maps).
 // The Leaflet route lines stay for dragging and as the fallback, but go see-through while Mapbox draws the route.
