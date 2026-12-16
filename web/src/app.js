@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import 'mapbox-gl-leaflet';
+import mapboxgl from 'mapbox-gl';
 import './styles.css';
 import { hav, havA, spurLen, backFrom } from './core/geo.js';
 import { decode, packLine } from './core/polyline.js';
@@ -244,8 +244,25 @@ const ROUTE_SRC='mm-route';
 function routeGeo(c=routeCoords){return{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:c.map(p=>[p[1],p[0]])}}}
 function glRouteShow(on){casing.setStyle({opacity:on?0:.9});line.setStyle({opacity:on?0:1})}
 function glRouteSync(c){if(glMap&&glMap.getSource(ROUTE_SRC))glMap.getSource(ROUTE_SRC).setData(routeGeo(c))}
+// A Mapbox map kept in step with the Leaflet map. It sits behind Leaflet's panes, so markers, the drag line
+// and overlays still work as before. Zooms are eased alongside Leaflet's own animation.
+const GLMap=L.Layer.extend({
+  initialize(o){this.o=o;L.setOptions(this,{attribution:o.attribution})},
+  onAdd(m){
+    this._c=L.DomUtil.create('div','mm-gl');m.getContainer().prepend(this._c);
+    const c=m.getCenter();
+    this._g=new mapboxgl.Map({container:this._c,style:this.o.style,accessToken:this.o.accessToken,interactive:false,attributionControl:false,
+      projection:'mercator',center:[c.lng,c.lat],zoom:m.getZoom()-1,fadeDuration:150});
+  },
+  onRemove(){this._g.remove();this._c.remove()},
+  getMapboxMap(){return this._g},
+  getEvents(){return{move:this._sync,zoomend:this._sync,viewreset:this._sync,zoomanim:this._anim,resize:this._resize}},
+  _sync(){const c=this._map.getCenter();this._g.jumpTo({center:[c.lng,c.lat],zoom:this._map.getZoom()-1})},
+  _anim(e){this._g.easeTo({center:[e.center.lng,e.center.lat],zoom:e.zoom-1,duration:250,easing:t=>1-Math.pow(1-t,3)})},
+  _resize(){this._g.resize();this._sync()}
+});
 function mbPart(style,tok){
-  const l=L.mapboxGL({accessToken:tok,style,projection:'mercator',interactive:false,attribution:MBATTR});
+  const l=new GLMap({accessToken:tok,style,attribution:MBATTR});
   l.on('add',()=>{
     const g=l.getMapboxMap();
     const setup=()=>{g.setFog(null);

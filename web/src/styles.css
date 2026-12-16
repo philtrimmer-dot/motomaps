@@ -174,5 +174,6 @@ button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;fle
 #dlgB button.good:hover{background:#3ddc97}
 #dlgB button.bad{background:#d94436;border-color:#d94436;color:#fff;font-weight:600}
 #dlgB button.bad:hover{background:#ff5a4b}
-.leaflet-mbLabels-pane .mapboxgl-control-container{display:none}
 .leaflet-container .mapboxgl-map{font:inherit}
+/* Mapbox map behind Leaflet's panes */
+.mm-gl{position:absolute;inset:0;z-index:100;pointer-events:none}
