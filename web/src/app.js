@@ -250,7 +250,7 @@ function mbPart(style,tok,labels){
         $('mbmsg').textContent=`Using the standard Mapbox maps (town names may sit under your route), because ${reason}.`};
       g.once('render',()=>{drawn=true;$('mbmsg').textContent='Using Mapbox. Switch styles with the layer button on the map.'});
       g.on('error',e=>{const st=e?.error?.status;why=(st?`Mapbox answered ${st}`:'')+(e?.error?.message?' '+e.error.message:'');
-        if(st===401||st===403)fallback('Mapbox refused this token for the newer maps. Paste your default public token (starts with pk.) to fix it',true)});
+        if((st===401||st===403)&&!drawn&&!e.tile&&!e.sourceId)fallback('Mapbox refused this token for the newer maps. Paste your default public token (starts with pk.) to fix it',true)});
       setTimeout(()=>fallback('the newer maps didn\'t finish loading'+(why?` (${why.trim()})`:'')),15000);
     }
   });
