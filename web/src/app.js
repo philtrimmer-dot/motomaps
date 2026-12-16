@@ -24,6 +24,7 @@ let mode=store.get('mm.mode','fast');if(mode==='twisty')mode='nohwy'; document.q
 
 // ---------- map ----------
 const map=L.map('map',{zoomControl:true}).setView([-41.2,174.0],5);
+map.attributionControl.setPrefix(false); // the map makers' credits stay; the Leaflet credit is optional
 // Base maps come from Mapbox only. Until a Mapbox token is added, a plain street map stands in (it is not in the menu).
 const layers={};
 const fallbackBase=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri, HERE, Garmin, © OpenStreetMap contributors'});
@@ -1017,7 +1018,7 @@ function rideList(){
 function openRides(){
   $('rides').hidden=false;$('rFind').value='';renderRides();
   if(!rMap){
-    rMap=L.map('rMap',{zoomControl:false,attributionControl:true,dragging:true,scrollWheelZoom:true,doubleClickZoom:false,boxZoom:false,keyboard:false});
+    rMap=L.map('rMap',{zoomControl:false,attributionControl:true,dragging:true,scrollWheelZoom:true,doubleClickZoom:false,boxZoom:false,keyboard:false});rMap.attributionControl.setPrefix(false);
     rCase=L.polyline([],{color:'#fff',weight:7,opacity:.9}).addTo(rMap);
     rLine=L.polyline([],{color:'#ff4d3d',weight:4}).addTo(rMap);
     rMap.setView([-41.2,174],5);
