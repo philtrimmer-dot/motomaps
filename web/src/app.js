@@ -247,15 +247,17 @@ function mbPart(style,tok,labels){
     if(g.isStyleLoaded())split();else g.once('style.load',split);
     if(!labels){
       g.once('load',()=>{$('mbmsg').textContent='Using Mapbox. Switch styles with the layer button on the map.'});
-      g.on('error',e=>{const st=e?.error?.status;if(st===401||st===403){$('mbBox').hidden=false;$('mbShow').hidden=true;
-        $('mbmsg').textContent=/^mapbox:\/\/styles\/mapbox\//.test(style)?'Mapbox refused this token. Check it is your default public token (starts with pk.).'
-          :'Mapbox couldn\'t load your style. Check the style URL is right and the style is set to public or shared with this token.'}});
+      // if Mapbox refuses this token for the newer map type, fall back to the standard picture maps so there is always a map
+      g.on('error',e=>{const st=e?.error?.status;if((st===401||st===403)&&!mbRaster){mbRaster=true;useMapbox(mbArgs[0],mbArgs[1]);$('mbBox').hidden=false;$('mbShow').hidden=true;
+        $('mbmsg').textContent='Mapbox refused this token for the newer maps, so MotoMaps is using the standard Mapbox maps (town names may sit under your route). Paste your default public token (starts with pk.) to fix it.'}});
     }
   });
   return l;
 }
-const mbGL=(style,tok)=>L.layerGroup([mbPart(style,tok,false),mbPart(style,tok,true)]);
+let mbRaster=false,mbArgs=[];
+const mbGL=(style,tok)=>mbRaster?mbTiles(style.replace('mapbox://styles/',''),tok):L.layerGroup([mbPart(style,tok,false),mbPart(style,tok,true)]);
 function useMapbox(tok,custom){
+  mbArgs=[tok,custom];
   if(mbLayers){Object.values(mbLayers).forEach(l=>{layerCtl.removeLayer(l);map.removeLayer(l)})}
   mbLayers={'Mapbox streets':mbGL('mapbox://styles/mapbox/streets-v12',tok)}; // the default map
   const m=/^mapbox:\/\/styles\/([^/]+\/[^/?#]+)/.exec((custom||'').trim())||/styles\/v1\/([^/]+\/[^/?#]+)/.exec((custom||'').trim());
@@ -267,12 +269,14 @@ function useMapbox(tok,custom){
     'Mapbox satellite':mbGL('mapbox://styles/mapbox/satellite-streets-v12',tok)});
   Object.entries(mbLayers).forEach(([n,l])=>layerCtl.addBaseLayer(l,n));
   map.removeLayer(current);current=Object.values(mbLayers)[0];current.addTo(map);
-  $('mbmsg').textContent='Loading Mapbox…';
+  if(!mbRaster)$('mbmsg').textContent='Loading Mapbox…';
+  else{let ok=0,bad=0;current.on('tileload',()=>ok++);current.on('tileerror',()=>{if(++bad===3&&!ok){$('mbBox').hidden=false;$('mbShow').hidden=true;
+    $('mbmsg').textContent='Mapbox refused this token. Check it is your default public token (starts with pk.).'}})}
 }
 function showMbState(){const t=store.get('mm.mbkey','');$('bMbShare').hidden=!t;$('mbBox').hidden=!!t;$('mbShow').hidden=!t;$('bMbOff').hidden=!t;$('mbkey').placeholder=t?'Mapbox token saved':'Paste your Mapbox public token (pk.…)';$('mbstyle').value=store.get('mm.mbstyle','')}
 $('bMb').onclick=()=>{const t=$('mbkey').value.trim()||store.get('mm.mbkey','');
   if(!/^pk\./.test(t)){$('mbmsg').textContent='That doesn\'t look like a public token. It should start with pk.';return}
-  store.set('mm.mbkey',t);store.set('mm.mbstyle',$('mbstyle').value.trim());$('mbkey').value='';showMbState();useMapbox(t,store.get('mm.mbstyle',''))};
+  store.set('mm.mbkey',t);store.set('mm.mbstyle',$('mbstyle').value.trim());$('mbkey').value='';showMbState();mbRaster=false;useMapbox(t,store.get('mm.mbstyle',''))};
 $('bMbOff').onclick=()=>{localStorage.removeItem('mm.mbkey');localStorage.removeItem('mm.mbstyle');showMbState();
   $('mbmsg').textContent='Token removed. Reopen MotoMaps to go back to the free maps.'};
 $('bMbShare').onclick=async()=>{

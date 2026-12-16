@@ -110,7 +110,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #sheetbtn{display:none}
 @media (max-width:760px){
   body{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
-  #map{height:auto;grid-row:1}
+  body{height:100vh;height:100dvh}
+  #mapwrap{grid-row:1;min-height:45vh}
+  #map{height:100%}
   #side{grid-row:2;height:auto;max-height:52vh;border-right:0;border-top:1px solid var(--line)}
   body.min #scroll{display:none}
   #sheetbtn{display:grid}
