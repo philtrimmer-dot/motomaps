@@ -239,23 +239,30 @@ function boldRoads(g){
       g.setPaintProperty(l.id,'line-color',['step',['zoom'],'hsl(25, 7%, 55%)',13,c]);
   });
 }
+// Suburb names (Nawton, Claudelands…) a little smaller and darker
+function smallSuburbs(g){
+  if(!g.getLayer('settlement-subdivision-label'))return;
+  const sz=g.getLayoutProperty('settlement-subdivision-label','text-size');
+  if(sz!==undefined)g.setLayoutProperty('settlement-subdivision-label','text-size',['*',0.85,sz]);
+  g.setPaintProperty('settlement-subdivision-label','text-color','hsl(220, 25%, 30%)');
+}
 function mbPart(style,tok,labels){
   const l=L.mapboxGL({accessToken:tok,style,projection:'mercator',pane:labels?'mbLabels':'tilePane',interactive:false,attribution:labels?'':MBATTR});
   l.on('add',()=>{
     const g=l.getMapboxMap();
     // flat map with no haze, so the label layer stays see-through
     const split=()=>{g.setFog(null);(g.getStyle().layers||[]).forEach(x=>{if((x.type==='symbol')!==labels)g.setLayoutProperty(x.id,'visibility','none')});
-      if(!labels&&/streets|outdoors/.test(style))boldRoads(g)};
+      if(/streets|outdoors/.test(style))labels?smallSuburbs(g):boldRoads(g)};
     if(g.isStyleLoaded())split();else g.once('style.load',split);
     if(!labels){
       // If the newer maps can't be drawn (token refused, or this browser can't draw them), fall back to the
       // standard picture maps so there is always a map, and say why.
       let drawn=false,why='';
-      const fallback=reason=>{if(mbRaster||drawn)return;mbRaster=true;useMapbox(mbArgs[0],mbArgs[1]);$('mbBox').hidden=false;$('mbShow').hidden=true;
+      const fallback=(reason,force)=>{if(mbRaster||(drawn&&!force))return;mbRaster=true;useMapbox(mbArgs[0],mbArgs[1]);$('mbBox').hidden=false;$('mbShow').hidden=true;
         $('mbmsg').textContent=`Using the standard Mapbox maps (town names may sit under your route), because ${reason}.`};
-      g.once('load',()=>{drawn=true;$('mbmsg').textContent='Using Mapbox. Switch styles with the layer button on the map.'});
+      g.once('render',()=>{drawn=true;$('mbmsg').textContent='Using Mapbox. Switch styles with the layer button on the map.'});
       g.on('error',e=>{const st=e?.error?.status;why=(st?`Mapbox answered ${st}`:'')+(e?.error?.message?' '+e.error.message:'');
-        if(st===401||st===403)fallback('Mapbox refused this token for the newer maps. Paste your default public token (starts with pk.) to fix it')});
+        if(st===401||st===403)fallback('Mapbox refused this token for the newer maps. Paste your default public token (starts with pk.) to fix it',true)});
       setTimeout(()=>fallback('the newer maps didn\'t finish loading'+(why?` (${why.trim()})`:'')),15000);
     }
   });
