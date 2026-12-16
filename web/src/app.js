@@ -230,7 +230,11 @@ function mbTiles(stylePath,tok){
 function smallSuburbs(g){
   if(!g.getLayer('settlement-subdivision-label'))return;
   const sz=g.getLayoutProperty('settlement-subdivision-label','text-size');
-  if(sz!==undefined)g.setLayoutProperty('settlement-subdivision-label','text-size',['*',0.85,sz]);
+  // zoom-based sizes must keep "interpolate" on the outside, so shrink each stop's value instead
+  const k=v=>typeof v==='number'?+(v*0.85).toFixed(2):['*',0.85,v];
+  const shrink=e=>!Array.isArray(e)?k(e):e[0]==='interpolate'?[...e.slice(0,3),...e.slice(3).map((v,i)=>i%2?k(v):v)]
+    :e[0]==='step'?[e[0],e[1],k(e[2]),...e.slice(3).map((v,i)=>i%2?k(v):v)]:k(e);
+  if(sz!==undefined)g.setLayoutProperty('settlement-subdivision-label','text-size',shrink(sz));
   g.setPaintProperty('settlement-subdivision-label','text-color','hsl(220, 25%, 30%)');
 }
 // One Mapbox map, with the route drawn inside it just under the names (like Google Maps).
@@ -245,7 +249,7 @@ function mbPart(style,tok){
   l.on('add',()=>{
     const g=l.getMapboxMap();
     const setup=()=>{g.setFog(null);
-      if(/streets|outdoors/.test(style))smallSuburbs(g);
+      if(/streets|outdoors/.test(style))try{smallSuburbs(g)}catch(e){console.warn('suburb label tweak skipped',e)}
       const ls=(g.getStyle().layers||[]).filter(x=>!x.id.startsWith('mm-'));let k=ls.length;while(k>0&&ls[k-1].type==='symbol')k--;const firstLabel=ls[k]?.id; // above every road, below the names
       if(!g.getSource(ROUTE_SRC))g.addSource(ROUTE_SRC,{type:'geojson',data:routeGeo()});
       if(!g.getLayer('mm-route-case'))g.addLayer({id:'mm-route-case',type:'line',source:ROUTE_SRC,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#fff','line-width':9,'line-opacity':.9}},firstLabel);
