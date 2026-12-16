@@ -899,8 +899,8 @@ async function askName(start,title,text){
     return name;
   }
 }
-// Ride name with its edit count, e.g. "Hamilton to Rotorua (V.2)". The first save has no number.
-const vName=x=>x.name+(x.ver?` (V.${x.ver})`:'');
+// Ride name with its edit count, e.g. "Hamilton to Rotorua (v.2)". The first save has no number.
+const vName=x=>x.name+(x.ver?` (v.${x.ver})`:'');
 async function saveRide(asCopy,quiet){
   if(wps.length<2){msg('Add at least a start and an end first.');return false}
   let t=trips(),name=$('tname').value.trim();
