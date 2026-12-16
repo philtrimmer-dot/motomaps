@@ -28,9 +28,7 @@ const map=L.map('map',{zoomControl:true}).setView([-41.2,174.0],5);
 const layers={};
 const fallbackBase=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles © Esri, HERE, Garmin, © OpenStreetMap contributors'});
 let current=fallbackBase;current.addTo(map);
-map.createPane('labels').style.zIndex=350;map.getPane('labels').style.pointerEvents='none';
-const ref=n=>L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${n}_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,{maxZoom:16,pane:'labels'});
-const overlays={'Place names, light maps':ref('Light'),'Place names, dark maps':ref('Dark')};
+const overlays={};
 // NZTA live road information (the data behind the NZTA Journey Planner), from its public ArcGIS service
 const NZTA='https://services.arcgis.com/CXBb7LAjgIIdcsPt/ArcGIS/rest/services/NZTA_Highway_Information/FeatureServer/';
 const impactColour=i=>/closed/i.test(i)?'#d7191c':/delay/i.test(i)?'#f28c18':/restrict/i.test(i)?'#8e44ad':'#e6c200';
@@ -214,15 +212,6 @@ map.on('overlayadd',e=>{if(e.layer===fuelLayer){$('fuel').checked=true;store.set
 map.on('overlayremove',e=>{if(e.layer===fuelLayer){$('fuel').checked=false;store.set('mm.fuel',false);$('fuelHint').textContent=''}});
 $('fuel').addEventListener('change',e=>{e.target.checked?fuelLayer.addTo(map):map.removeLayer(fuelLayer)});
 if(store.get('mm.fuel',false))setTimeout(()=>fuelLayer.addTo(map),0);
-// clean maps come without labels: switch on the matching label layer, and drop it again on other maps
-map.on('baselayerchange',e=>{
-  const lt=overlays['Place names, light maps'],dk=overlays['Place names, dark maps'];
-  setTimeout(()=>{ // after the layer control finishes its click, so its tick boxes update
-    [lt,dk].forEach(l=>map.removeLayer(l));
-    if(/Clean light/.test(e.name))lt.addTo(map);
-    if(/Clean dark/.test(e.name))dk.addTo(map);
-  },0);
-});
 
 L.control.scale({imperial:false,metric:true}).addTo(map);
 
