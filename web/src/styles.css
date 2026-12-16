@@ -219,3 +219,6 @@ button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;fle
 /* moon and fuel pump: small, no hover box, so they never spill over the address */
 .wname small.wsub .ib{min-height:0;min-width:0;background:transparent!important;border-radius:0}
 .wname small.wsub .ib:hover{background:transparent;transform:scale(1.15)}
+/* fuel pump grey like the moon until it's switched on, then its normal red */
+.fuelbtn{filter:grayscale(1) brightness(1.6)}
+.fuelbtn.on{filter:none;opacity:1}
