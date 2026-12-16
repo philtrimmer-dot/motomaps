@@ -101,22 +101,35 @@ async function overpass(q){
   }
   throw new Error('busy');
 }
+// Fuel stations are kept on this computer in 0.25° squares, so areas you've seen before show instantly.
+const FUEL_DAYS=30; // refresh a stored square after this many days
+function drawFuel(list){
+  list.forEach(e=>{const id=e.type+e.id;if(fuelSeen.has(id))return;fuelSeen.add(id);
+    const lat=e.lat??e.center?.lat,lng=e.lon??e.center?.lon;if(lat==null)return;
+    L.marker([lat,lng],{icon:fuelIcon,title:e.tags?.name||e.tags?.brand||'Fuel'}).bindPopup(()=>fuelPopup(e)).addTo(fuelLayer)});
+}
 async function loadFuel(){
   if(!map.hasLayer(fuelLayer))return;
   const fh=$('fuelHint');
   if(map.getZoom()<9){fh.textContent='Zoom in closer to see fuel stations.';return}
-  fh.textContent='Loading fuel stations…';
-  const b=map.getBounds(),g=0.25,r=v=>Math.floor(v/g)*g;
-  const S=r(b.getSouth()),W=r(b.getWest()),N=r(b.getNorth())+g,E=r(b.getEast())+g,key=[S,W,N,E].join();
-  if(fuelDone.has(key)){fh.textContent='';return}fuelDone.add(key);
-  const q=`[out:json][timeout:25];nwr["amenity"="fuel"](${S},${W},${N},${E});out center 500;`;
+  const b=map.getBounds(),g=0.25,r=v=>Math.floor(v/g)*g,fresh=Date.now()-FUEL_DAYS*864e5;
+  const cells=[];for(let la=r(b.getSouth());la<b.getNorth();la+=g)for(let lo=r(b.getWest());lo<b.getEast();lo+=g)cells.push(`${la.toFixed(2)},${lo.toFixed(2)}`);
+  const todo=[];
+  for(const c of cells){if(fuelDone.has(c))continue;const v=await idb.get('fuel:'+c);
+    if(v&&v.t>fresh){fuelDone.add(c);drawFuel(v.e)}else todo.push(c)}
+  if(!todo.length){fh.textContent='';return}
+  fh.textContent='Loading fuel stations…';todo.forEach(c=>fuelDone.add(c));
+  const ll=todo.map(c=>c.split(',').map(Number)),S=Math.min(...ll.map(x=>x[0])),W=Math.min(...ll.map(x=>x[1])),N=Math.max(...ll.map(x=>x[0]))+g,E=Math.max(...ll.map(x=>x[1]))+g;
+  const q=`[out:json][timeout:25];nwr["amenity"="fuel"](${S},${W},${N},${E});out center 800;`;
   try{
     const j=await overpass(q);
-    (j.elements||[]).forEach(e=>{const id=e.type+e.id;if(fuelSeen.has(id))return;fuelSeen.add(id);
-      const lat=e.lat??e.center?.lat,lng=e.lon??e.center?.lon;if(lat==null)return;
-      L.marker([lat,lng],{icon:fuelIcon,title:e.tags?.name||e.tags?.brand||'Fuel'}).bindPopup(()=>fuelPopup(e)).addTo(fuelLayer)});
+    const els=(j.elements||[]).map(e=>({type:e.type,id:e.id,lat:e.lat??e.center?.lat,lon:e.lon??e.center?.lon,tags:e.tags||{}})).filter(e=>e.lat!=null);
+    drawFuel(els);
+    const t=Date.now(),buckets=new Map(todo.map(c=>[c,[]]));
+    els.forEach(e=>{const k=`${r(e.lat).toFixed(2)},${r(e.lon).toFixed(2)}`;if(buckets.has(k))buckets.get(k).push(e)});
+    for(const [k,e] of buckets)await idb.set('fuel:'+k,{t,e});
     fh.textContent='';
-  }catch{fuelDone.delete(key);fh.textContent='The fuel station servers are busy right now. Move the map a little to try again.'}
+  }catch{todo.forEach(c=>fuelDone.delete(c));fh.textContent='The fuel station servers are busy right now. Move the map a little to try again.'}
 }
 // ---------- gravel roads (OpenStreetMap surface tags) ----------
 const gravLayer=L.layerGroup(),gravSeen=new Set(),gravDone=new Set();let gravTimer;
