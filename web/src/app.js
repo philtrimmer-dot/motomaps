@@ -226,7 +226,6 @@ function mbTiles(stylePath,tok){
 }
 // Mapbox maps are drawn twice from the same style: the map itself under your route, and just its
 // labels (town names, road names and numbers) in a layer above the route, so the red line never hides them.
-map.createPane('mbLabels').style.zIndex=450;map.getPane('mbLabels').style.pointerEvents='none';
 // Suburb names (Nawton, Claudelands…) a little smaller and darker
 function smallSuburbs(g){
   if(!g.getLayer('settlement-subdivision-label'))return;
@@ -234,32 +233,40 @@ function smallSuburbs(g){
   if(sz!==undefined)g.setLayoutProperty('settlement-subdivision-label','text-size',['*',0.85,sz]);
   g.setPaintProperty('settlement-subdivision-label','text-color','hsl(220, 25%, 30%)');
 }
-function mbPart(style,tok,labels){
-  const l=L.mapboxGL({accessToken:tok,style,projection:'mercator',pane:labels?'mbLabels':'tilePane',interactive:false,attribution:labels?'':MBATTR});
+// One Mapbox map, with the route drawn inside it just under the names (like Google Maps).
+// The Leaflet route lines stay for dragging and as the fallback, but go see-through while Mapbox draws the route.
+let glMap=null;
+const ROUTE_SRC='mm-route';
+function routeGeo(c=routeCoords){return{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:c.map(p=>[p[1],p[0]])}}}
+function glRouteShow(on){casing.setStyle({opacity:on?0:.9});line.setStyle({opacity:on?0:1})}
+function glRouteSync(c){if(glMap&&glMap.getSource(ROUTE_SRC))glMap.getSource(ROUTE_SRC).setData(routeGeo(c))}
+function mbPart(style,tok){
+  const l=L.mapboxGL({accessToken:tok,style,projection:'mercator',interactive:false,attribution:MBATTR});
   l.on('add',()=>{
     const g=l.getMapboxMap();
-    // flat map with no haze, so the label layer stays see-through
-    const split=()=>{g.setFog(null);(g.getStyle().layers||[]).forEach(x=>{if((x.type==='symbol')!==labels)g.setLayoutProperty(x.id,'visibility','none')});
-      if(labels&&/streets|outdoors/.test(style))smallSuburbs(g)};
-    if(g.isStyleLoaded())split();else g.once('style.load',split);
-    if(!labels){
-      // If the newer maps can't be drawn (token refused, or this browser can't draw them), fall back to the
-      // standard picture maps so there is always a map, and say why.
-      let drawn=false,why='';
-      const fallback=(reason,force)=>{if(mbRaster||(drawn&&!force))return;mbRaster=true;useMapbox(mbArgs[0],mbArgs[1]);$('mbBox').hidden=false;$('mbShow').hidden=true;
-        $('mbmsg').textContent=`Using the standard Mapbox maps (town names may sit under your route), because ${reason}.`};
-      g.once('render',()=>{drawn=true;$('mbmsg').textContent='Using Mapbox. Switch styles with the layer button on the map.'});
-      g.on('error',e=>{const st=e?.error?.status;why=(st?`Mapbox answered ${st}`:'')+(e?.error?.message?' '+e.error.message:'');
-        if((st===401||st===403)&&!drawn&&!e.tile&&!e.sourceId)fallback('Mapbox refused this token for the newer maps. Paste your default public token (starts with pk.) to fix it',true)});
-      setTimeout(()=>fallback('the newer maps didn\'t finish loading'+(why?` (${why.trim()})`:'')),15000);
-    }
+    const setup=()=>{g.setFog(null);
+      if(/streets|outdoors/.test(style))smallSuburbs(g);
+      const firstLabel=(g.getStyle().layers||[]).find(x=>x.type==='symbol')?.id;
+      if(!g.getSource(ROUTE_SRC))g.addSource(ROUTE_SRC,{type:'geojson',data:routeGeo()});
+      if(!g.getLayer('mm-route-case'))g.addLayer({id:'mm-route-case',type:'line',source:ROUTE_SRC,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#fff','line-width':9,'line-opacity':.9}},firstLabel);
+      if(!g.getLayer('mm-route'))g.addLayer({id:'mm-route',type:'line',source:ROUTE_SRC,layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#ff4d3d','line-width':5}},firstLabel);
+      glMap=g;glRouteSync();glRouteShow(true)};
+    if(g.isStyleLoaded())setup();else g.once('style.load',setup);
+    // If the newer maps can't be drawn (token refused, or this browser can't draw them), fall back to the
+    // standard picture maps so there is always a map, and say why.
+    let drawn=false,why='';
+    const fallback=(reason,force)=>{if(mbRaster||(drawn&&!force))return;mbRaster=true;useMapbox(mbArgs[0],mbArgs[1]);$('mbBox').hidden=false;$('mbShow').hidden=true;
+      $('mbmsg').textContent=`Using the standard Mapbox maps (town names may sit under your route), because ${reason}.`};
+    g.once('render',()=>{drawn=true;$('mbmsg').textContent='Using Mapbox. Switch styles with the layer button on the map.'});
+    g.on('error',e=>{const st=e?.error?.status;why=(st?`Mapbox answered ${st}`:'')+(e?.error?.message?' '+e.error.message:'');
+      if((st===401||st===403)&&!drawn&&!e.tile&&!e.sourceId)fallback('Mapbox refused this token for the newer maps. Paste your default public token (starts with pk.) to fix it',true)});
+    setTimeout(()=>fallback('the newer maps didn\'t finish loading'+(why?` (${why.trim()})`:'')),15000);
   });
+  l.on('remove',()=>{if(glMap===l.getMapboxMap?.())glMap=null;glRouteShow(false)});
   return l;
 }
-// Two-copy GL drawing (names above route) is paused: it doubled loading. Raster tiles for now.
-const USE_GL=false;
-let mbRaster=!USE_GL,mbArgs=[];
-const mbGL=(style,tok)=>mbRaster?mbTiles(style.replace('mapbox://styles/',''),tok):L.layerGroup([mbPart(style,tok,false),mbPart(style,tok,true)]);
+let mbRaster=false,mbArgs=[];
+const mbGL=(style,tok)=>mbRaster?mbTiles(style.replace('mapbox://styles/',''),tok):mbPart(style,tok);
 function useMapbox(tok,custom){
   mbArgs=[tok,custom];
   if(mbLayers){Object.values(mbLayers).forEach(l=>{layerCtl.removeLayer(l);map.removeLayer(l)})}
@@ -281,7 +288,7 @@ function useMapbox(tok,custom){
 function showMbState(){const t=store.get('mm.mbkey','');$('bMbShare').hidden=!t;$('mbBox').hidden=!!t;$('mbShow').hidden=!t;$('bMbOff').hidden=!t;$('mbkey').placeholder=t?'Mapbox token saved':'Paste your Mapbox public token (pk.…)';$('mbstyle').value=store.get('mm.mbstyle','')}
 $('bMb').onclick=()=>{const t=$('mbkey').value.trim()||store.get('mm.mbkey','');
   if(!/^pk\./.test(t)){$('mbmsg').textContent='That doesn\'t look like a public token. It should start with pk.';return}
-  store.set('mm.mbkey',t);store.set('mm.mbstyle',$('mbstyle').value.trim());$('mbkey').value='';showMbState();mbRaster=!USE_GL;useMapbox(t,store.get('mm.mbstyle',''))};
+  store.set('mm.mbkey',t);store.set('mm.mbstyle',$('mbstyle').value.trim());$('mbkey').value='';showMbState();mbRaster=false;useMapbox(t,store.get('mm.mbstyle',''))};
 $('bMbOff').onclick=()=>{localStorage.removeItem('mm.mbkey');localStorage.removeItem('mm.mbstyle');showMbState();
   $('mbmsg').textContent='Token removed. Reopen MotoMaps to go back to the free maps.'};
 $('bMbShare').onclick=async()=>{
@@ -533,7 +540,7 @@ async function dragVia(ll,leg){
     if(legs&&legs.length===wps.length-1&&wps[leg]===a){
       const all=legs.slice(0,leg).concat([l0,l1],legs.slice(leg+1));
       let c=[];all.forEach((x,i)=>{c=c.concat(i?x.slice(1):x)});
-      casing.setLatLngs(c);line.setLatLngs(c);grab.setLatLngs(c);
+      casing.setLatLngs(c);line.setLatLngs(c);grab.setLatLngs(c);glRouteSync(c);
     }
   }catch{const [x,y]=await snapLL(ll.lat,ll.lng);w.lat=x;w.lng=y}
   g?.remove();gl?.remove();
@@ -684,7 +691,7 @@ async function legsRoute(pts,m,size=2){
 }
 async function route(){
   const id=++reqId;
-  if(wps.length<2){routeCoords=[];routeLegs=null;routeInfo=null;casing.setLatLngs([]);line.setLatLngs([]);grab.setLatLngs([]);renderStats();status('');return}
+  if(wps.length<2){routeCoords=[];routeLegs=null;routeInfo=null;casing.setLatLngs([]);line.setLatLngs([]);grab.setLatLngs([]);glRouteSync();renderStats();status('');return}
   status('Finding your route…');
   let res,note='';
   try{
@@ -701,7 +708,7 @@ async function route(){
   routeCoords=res.coords;routeLegs=res.shapes&&res.shapes.length===wps.length-1?res.shapes.map(sh=>decode(sh)):null;routeInfo={distance:res.distance,duration:res.duration};
   {const t=trips(),nm=$('tname').value.trim(),k=t.findIndex(x=>x.name===nm&&x.wps.length===wps.length&&x.wps.every((w,i)=>Math.abs(w.lat-wps[i].lat)<1e-6&&Math.abs(w.lng-wps[i].lng)<1e-6));
    if(k>=0&&(!t[k].line||!t[k].time)){t[k].line=packLine(routeCoords);t[k].time=routeInfo.duration;t[k].dist=routeInfo.distance;store.set('mm.trips',t)}}
-  casing.setLatLngs(routeCoords);line.setLatLngs(routeCoords);grab.setLatLngs(routeCoords);renderStats();status('');msg(note);checkNzta();
+  casing.setLatLngs(routeCoords);line.setLatLngs(routeCoords);grab.setLatLngs(routeCoords);glRouteSync();renderStats();status('');msg(note);checkNzta();
 }
 
 // ---------- search ----------
