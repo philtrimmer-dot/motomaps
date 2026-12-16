@@ -177,3 +177,8 @@ button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;fle
 .leaflet-container .mapboxgl-map{font:inherit}
 /* Mapbox map behind Leaflet's panes */
 .mm-gl{position:absolute;inset:0;z-index:100;pointer-events:none}
+/* waypoint cards: drag grip and running distance */
+#wps .grip{flex:none;color:var(--mute);font-size:16px;line-height:1;cursor:grab;margin-right:-2px;user-select:none}
+#wps li:hover .grip{color:var(--ink)}
+#wps .wkm{flex:none;min-width:46px;text-align:right;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#wps li:focus-visible{outline:2px solid var(--via);outline-offset:1px}

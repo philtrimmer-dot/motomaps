@@ -290,7 +290,9 @@ function mbPart(style,tok){
   l.on('remove',()=>{if(glMap===l.getMapboxMap?.())glMap=null;glRouteShow(false)});
   return l;
 }
-let mbRaster=false,mbArgs=[];
+// The single Mapbox map (names above the route) is only switched on at the /test2/ address until the token rule is sorted.
+const USE_GL=/\/test2\//.test(location.pathname);
+let mbRaster=!USE_GL,mbArgs=[];
 const mbGL=(style,tok)=>mbRaster?mbTiles(style.replace('mapbox://styles/',''),tok):mbPart(style,tok);
 function useMapbox(tok,custom){
   mbArgs=[tok,custom];
@@ -313,7 +315,7 @@ function useMapbox(tok,custom){
 function showMbState(){const t=store.get('mm.mbkey','');$('bMbShare').hidden=!t;$('mbBox').hidden=!!t;$('mbShow').hidden=!t;$('bMbOff').hidden=!t;$('mbkey').placeholder=t?'Mapbox token saved':'Paste your Mapbox public token (pk.…)';$('mbstyle').value=store.get('mm.mbstyle','')}
 $('bMb').onclick=()=>{const t=$('mbkey').value.trim()||store.get('mm.mbkey','');
   if(!/^pk\./.test(t)){$('mbmsg').textContent='That doesn\'t look like a public token. It should start with pk.';return}
-  store.set('mm.mbkey',t);store.set('mm.mbstyle',$('mbstyle').value.trim());$('mbkey').value='';showMbState();mbRaster=false;useMapbox(t,store.get('mm.mbstyle',''))};
+  store.set('mm.mbkey',t);store.set('mm.mbstyle',$('mbstyle').value.trim());$('mbkey').value='';showMbState();mbRaster=!USE_GL;useMapbox(t,store.get('mm.mbstyle',''))};
 $('bMbOff').onclick=()=>{localStorage.removeItem('mm.mbkey');localStorage.removeItem('mm.mbstyle');showMbState();
   $('mbmsg').textContent='Token removed. Reopen MotoMaps to go back to the free maps.'};
 $('bMbShare').onclick=async()=>{
@@ -411,21 +413,21 @@ function renderList(){
   if(!wps.length){ul.innerHTML='<li style="cursor:default;color:var(--mute)">No points yet. Right-click the map to set a start.</li>';return}
   const old={};ul.querySelectorAll('li[data-k]').forEach(li=>old[li.dataset.k]=li.getBoundingClientRect().top);
   const days=dayRanges(wps),multi=days.length>1,dayOf=i=>wps.slice(1,i).filter((w,k)=>isNight(k+1)).length+1;
-  ul.innerHTML=wps.map((w,i)=>(multi&&(i===0||isNight(i-1))?`<li class="dayhdr">Day ${dayOf(i)}</li>`:'')+`<li draggable="true" data-i="${i}" data-k="${keyOf(w)}"${isNight(i)?' class="night"':''}>
+  ul.innerHTML=wps.map((w,i)=>(multi&&(i===0||isNight(i-1))?`<li class="dayhdr">Day ${dayOf(i)}</li>`:'')+`<li draggable="true" tabindex="0" data-i="${i}" data-k="${keyOf(w)}"${isNight(i)?' class="night"':''} title="Drag to reorder (or Alt + ↑/↓)">
+    <span class="grip" aria-hidden="true">⠿</span>
     <span class="dot" style="background:${colorOf(i)}">${isNight(i)?'☾':labelOf(i)}</span>
     <span class="wname">${esc(w.name||'Locating…')}<small>${ROLE_NAME[role(i)]}</small></span>
     ${i>0&&i<wps.length-1?`<button class="ib nightbtn${isNight(i)?' on':''}" data-a="night" aria-pressed="${isNight(i)}" aria-label="${isNight(i)?'Not an overnight stop':'Make this an overnight stop'}" title="${isNight(i)?'Not an overnight stop':'Overnight stop (end of day)'}">☾</button>`:''}
-    <button class="ib" data-a="up" aria-label="Move up" ${i===0?'disabled':''}>↑</button>
-    <button class="ib" data-a="down" aria-label="Move down" ${i===wps.length-1?'disabled':''}>↓</button>
+    <span class="wkm" data-i="${i}" title="Distance from the start of the day"></span>
     <button class="ib" data-a="del" aria-label="Remove">✕</button></li>`+(multi&&(isNight(i)||i===wps.length-1)?`<li class="daytot" data-day="${dayOf(i+1)-(i===wps.length-1?0:1)}"></li>`:'')).join('');
-  fillDayTotals();
+  fillDayTotals();fillKms();
   // slide cards to their new places, like rearranging cards
   ul.querySelectorAll('li[data-k]').forEach(li=>{
     const o=old[li.dataset.k];const isMoved=movedW&&li.dataset.k==String(keyOf(movedW));
     if(o!=null){const d=o-li.getBoundingClientRect().top;
       if(Math.abs(d)>1){li.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'})}}
     if(isMoved){li.classList.add('moved');setTimeout(()=>li.classList.remove('moved'),450);
-      if(movedA){const b=li.querySelector(`[data-a="${movedA}"]`);(b&&!b.disabled?b:li.querySelector('[data-a="del"]'))?.focus()}}
+      if(movedA)li.focus()}
   });
   movedW=null;movedA=null;
 }
@@ -435,8 +437,11 @@ $('wps').addEventListener('click',e=>{
   const b=e.target.closest('button');const li=e.target.closest('li[data-i]');if(!li)return;
   const i=+li.dataset.i;
   if(!b){map.panTo([wps[i].lat,wps[i].lng]);markers[i]?.openPopup();return}
-  if(b.dataset.a==='night')toggleNight(i);else if(b.dataset.a==='up'){movedA='up';move(i,i-1)}else if(b.dataset.a==='down'){movedA='down';move(i,i+1)}else removeAt(i);
+  if(b.dataset.a==='night')toggleNight(i);else removeAt(i);
 });
+// Alt + up/down arrow moves the focused stop, for people who'd rather not drag
+$('wps').addEventListener('keydown',e=>{const li=e.target.closest('li[data-i]');if(!li||!e.altKey||!/^Arrow(Up|Down)$/.test(e.key))return;
+  e.preventDefault();const i=+li.dataset.i;movedA='key';move(i,i+(e.key==='ArrowUp'?-1:1))});
 $('wps').addEventListener('dragstart',e=>{const li=e.target.closest('li[data-i]');if(!li)return;dragFrom=+li.dataset.i;li.classList.add('drag');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',li.dataset.i)});
 $('wps').addEventListener('dragover',e=>{const li=e.target.closest('li[data-i]');if(!li||dragFrom==null)return;e.preventDefault();document.querySelectorAll('#wps li.over').forEach(x=>x.classList.remove('over'));li.classList.add('over')});
 $('wps').addEventListener('drop',e=>{const li=e.target.closest('li[data-i]');if(!li||dragFrom==null)return;e.preventDefault();const to=+li.dataset.i;const f=dragFrom;dragFrom=null;move(f,to)});
@@ -457,6 +462,14 @@ function renderDays(){
   const multi=dayRanges(wps).length>1;
   $('statsNote').textContent=multi?`${dayRanges(wps).length} days`:'';
   fillDayTotals();
+}
+// Running distance at each stop, counted from the start of that day, to help plan fuel stops
+let legDist=null;
+function fillKms(){
+  let run=0;
+  document.querySelectorAll('#wps .wkm').forEach(el=>{const i=+el.dataset.i;
+    if(i===0||!legDist||legDist.length!==wps.length-1){el.textContent='';if(i===0)run=0;return}
+    run+=legDist[i-1];el.textContent=Math.round(run/1000)+' km';if(isNight(i))run=0});
 }
 function fillDayTotals(){
   document.querySelectorAll('#wps li.daytot').forEach(li=>{const d=dayTotals.find(x=>x.day===+li.dataset.day);
@@ -716,7 +729,7 @@ async function legsRoute(pts,m,size=2){
 }
 async function route(){
   const id=++reqId;
-  if(wps.length<2){routeCoords=[];routeLegs=null;routeInfo=null;casing.setLatLngs([]);line.setLatLngs([]);grab.setLatLngs([]);glRouteSync();renderStats();status('');return}
+  if(wps.length<2){routeCoords=[];routeLegs=null;routeInfo=null;legDist=null;casing.setLatLngs([]);line.setLatLngs([]);grab.setLatLngs([]);glRouteSync();renderStats();status('');return}
   status('Finding your route…');
   let res,note='';
   try{
@@ -730,7 +743,7 @@ async function route(){
   if(id!==reqId)return;
   if(!res.fell&&wps.length>2){try{res=await smoothVias(res,wps,mode)}catch{}if(id!==reqId)return}
   if(res.hwyKm>0.3&&!note)note=`This route still uses ${res.hwyKm.toFixed(1)} km of state highway where MotoMaps couldn't find a road around it. Drag the route off it to try another way.`;
-  routeCoords=res.coords;routeLegs=res.shapes&&res.shapes.length===wps.length-1?res.shapes.map(sh=>decode(sh)):null;routeInfo={distance:res.distance,duration:res.duration};
+  routeCoords=res.coords;routeLegs=res.shapes&&res.shapes.length===wps.length-1?res.shapes.map(sh=>decode(sh)):null;routeInfo={distance:res.distance,duration:res.duration};legDist=res.legs&&res.legs.length===wps.length-1?res.legs.map(l=>l.distance):null;fillKms();
   {const t=trips(),nm=$('tname').value.trim(),k=t.findIndex(x=>x.name===nm&&x.wps.length===wps.length&&x.wps.every((w,i)=>Math.abs(w.lat-wps[i].lat)<1e-6&&Math.abs(w.lng-wps[i].lng)<1e-6));
    if(k>=0&&(!t[k].line||!t[k].time)){t[k].line=packLine(routeCoords);t[k].time=routeInfo.duration;t[k].dist=routeInfo.distance;store.set('mm.trips',t)}}
   casing.setLatLngs(routeCoords);line.setLatLngs(routeCoords);grab.setLatLngs(routeCoords);glRouteSync();renderStats();status('');msg(note);checkNzta();
