@@ -317,7 +317,7 @@ function useMapbox(tok,custom){
   else{let ok=0,bad=0;current.on('tileload',()=>ok++);current.on('tileerror',()=>{if(++bad===3&&!ok){$('mbBox').hidden=false;$('mbShow').hidden=true;
     $('mbmsg').textContent='Mapbox refused this token. Check it is your default public token (starts with pk.).'}})}
 }
-function showMbState(){const t=store.get('mm.mbkey','');$('bMbShare').hidden=!t;$('mbBox').hidden=!!t;$('mbShow').hidden=!t;$('bMbOff').hidden=!t;$('mbkey').placeholder=t?'Mapbox token saved':'Paste your Mapbox public token (pk.…)';$('mbstyle').value=store.get('mm.mbstyle','')}
+function showMbState(){const t=store.get('mm.mbkey',''),has=t||window.MM_SHARED_MB?.token;$('bMbShare').hidden=!t;$('mbBox').hidden=!!has;$('mbShow').hidden=!has;$('bMbOff').hidden=!t;$('mbkey').placeholder=t?'Mapbox token saved':'Paste your Mapbox public token (pk.…)';$('mbstyle').value=store.get('mm.mbstyle','')}
 $('bMb').onclick=()=>{const t=$('mbkey').value.trim()||store.get('mm.mbkey','');
   if(!/^pk\./.test(t)){$('mbmsg').textContent='That doesn\'t look like a public token. It should start with pk.';return}
   store.set('mm.mbkey',t);store.set('mm.mbstyle',$('mbstyle').value.trim());$('mbkey').value='';showMbState();mbRaster=!USE_GL;useMapbox(t,store.get('mm.mbstyle',''))};
