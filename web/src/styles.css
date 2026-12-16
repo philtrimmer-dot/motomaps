@@ -193,3 +193,5 @@ button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;fle
 .wname .wtitle{line-height:1.2}
 .wname small.wsub{line-height:1.1;margin-top:1px;font-size:12.5px}
 .wname small.wsub .nightbtn{height:16px;width:18px}
+/* same second-line height on every stop, with or without the moon button */
+.wname small.wsub{height:16px;overflow:visible}
