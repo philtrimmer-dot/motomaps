@@ -11,7 +11,9 @@
     "lint": "eslint web/src tests"
   },
   "dependencies": {
-    "leaflet": "^1.9.4"
+    "leaflet": "^1.9.4",
+    "mapbox-gl": "^3.37.1",
+    "mapbox-gl-leaflet": "^0.0.16"
   },
   "devDependencies": {
     "eslint": "^10.17.0",

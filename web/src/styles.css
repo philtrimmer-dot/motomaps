@@ -30,7 +30,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 #results li:first-child,#stopRes li:first-child{border-top:0}
 #results li:hover,#stopRes li:hover{background:#163d49}
 .hint{color:var(--mute);font-size:13px;margin:6px 0 0}
-#stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+#stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
 .stat{background:var(--panel);border-radius:12px;padding:10px 12px}
 .stat span{display:block;color:var(--mute);font-size:13px}
 .stat b{font:700 28px/1.1 "Barlow Condensed",sans-serif}
@@ -172,3 +172,5 @@ button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;fle
 #dlgB button.good:hover{background:#3ddc97}
 #dlgB button.bad{background:#d94436;border-color:#d94436;color:#fff;font-weight:600}
 #dlgB button.bad:hover{background:#ff5a4b}
+.leaflet-mbLabels-pane .mapboxgl-control-container{display:none}
+.leaflet-container .mapboxgl-map{font:inherit}

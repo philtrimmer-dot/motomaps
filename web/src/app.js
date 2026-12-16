@@ -1,7 +1,9 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import 'mapbox-gl/dist/mapbox-gl.css';
+import 'mapbox-gl-leaflet';
 import './styles.css';
-import { hav, havA, curviness, spurLen, backFrom } from './core/geo.js';
+import { hav, havA, spurLen, backFrom } from './core/geo.js';
 import { decode, packLine } from './core/polyline.js';
 import { trackStats } from './core/track.js';
 import { fmtDist, fmtTime, esc, fmtLL } from './core/format.js';
@@ -233,23 +235,38 @@ function mbTiles(stylePath,tok){
      // send the page address with each tile request, so a token restricted to the MotoMaps web address is accepted
      referrerPolicy:'no-referrer-when-downgrade'});
 }
+// Mapbox maps are drawn twice from the same style: the map itself under your route, and just its
+// labels (town names, road names and numbers) in a layer above the route, so the red line never hides them.
+map.createPane('mbLabels').style.zIndex=450;map.getPane('mbLabels').style.pointerEvents='none';
+function mbPart(style,tok,labels){
+  const l=L.mapboxGL({accessToken:tok,style,projection:'mercator',pane:labels?'mbLabels':'tilePane',interactive:false,attribution:labels?'':MBATTR});
+  l.on('add',()=>{
+    const g=l.getMapboxMap();
+    // flat map with no haze, so the label layer stays see-through
+    const split=()=>{g.setFog(null);(g.getStyle().layers||[]).forEach(x=>{if((x.type==='symbol')!==labels)g.setLayoutProperty(x.id,'visibility','none')})};
+    if(g.isStyleLoaded())split();else g.once('style.load',split);
+    if(!labels){
+      g.once('load',()=>{$('mbmsg').textContent='Using Mapbox. Switch styles with the layer button on the map.'});
+      g.on('error',e=>{const st=e?.error?.status;if(st===401||st===403){$('mbBox').hidden=false;$('mbShow').hidden=true;
+        $('mbmsg').textContent=/^mapbox:\/\/styles\/mapbox\//.test(style)?'Mapbox refused this token. Check it is your default public token (starts with pk.).'
+          :'Mapbox couldn\'t load your style. Check the style URL is right and the style is set to public or shared with this token.'}});
+    }
+  });
+  return l;
+}
+const mbGL=(style,tok)=>L.layerGroup([mbPart(style,tok,false),mbPart(style,tok,true)]);
 function useMapbox(tok,custom){
   if(mbLayers){Object.values(mbLayers).forEach(l=>{layerCtl.removeLayer(l);map.removeLayer(l)})}
-  mbLayers={'Mapbox streets':mbTiles('mapbox/streets-v12',tok)}; // the default map
+  mbLayers={'Mapbox streets':mbGL('mapbox://styles/mapbox/streets-v12',tok)}; // the default map
   const m=/^mapbox:\/\/styles\/([^/]+\/[^/?#]+)/.exec((custom||'').trim())||/styles\/v1\/([^/]+\/[^/?#]+)/.exec((custom||'').trim());
-  if(m)mbLayers['My Mapbox style']=mbTiles(m[1],tok);
+  if(m)mbLayers['My Mapbox style']=mbGL('mapbox://styles/'+m[1],tok);
   Object.assign(mbLayers,{
-    'Mapbox outdoors':mbTiles('mapbox/outdoors-v12',tok),
-    'Mapbox light':mbTiles('mapbox/light-v11',tok),
-    'Mapbox dark':mbTiles('mapbox/dark-v11',tok),
-    'Mapbox satellite':mbTiles('mapbox/satellite-streets-v12',tok)});
+    'Mapbox outdoors':mbGL('mapbox://styles/mapbox/outdoors-v12',tok),
+    'Mapbox light':mbGL('mapbox://styles/mapbox/light-v11',tok),
+    'Mapbox dark':mbGL('mapbox://styles/mapbox/dark-v11',tok),
+    'Mapbox satellite':mbGL('mapbox://styles/mapbox/satellite-streets-v12',tok)});
   Object.entries(mbLayers).forEach(([n,l])=>layerCtl.addBaseLayer(l,n));
-  const first=Object.values(mbLayers)[0];let ok=0,bad=0;
-  first.on('tileload',()=>{ok++;if(ok===1)$('mbmsg').textContent='Using Mapbox. Switch styles with the layer button on the map.'});
-  first.on('tileerror',()=>{bad++;if(bad===3&&!ok){$('mbBox').hidden=false;$('mbShow').hidden=true;$('mbmsg').textContent=m&&first===mbLayers['My Mapbox style']
-    ?'Mapbox couldn\'t load your style. Check the style URL is right and the style is set to public or shared with this token.'
-    :'Mapbox refused this token. Check it is your default public token (starts with pk.).'}});
-  map.removeLayer(current);current=first;current.addTo(map);
+  map.removeLayer(current);current=Object.values(mbLayers)[0];current.addTo(map);
   $('mbmsg').textContent='Loading Mapbox…';
 }
 function showMbState(){const t=store.get('mm.mbkey','');$('bMbShare').hidden=!t;$('mbBox').hidden=!!t;$('mbShow').hidden=!t;$('bMbOff').hidden=!t;$('mbkey').placeholder=t?'Mapbox token saved':'Paste your Mapbox public token (pk.…)';$('mbstyle').value=store.get('mm.mbstyle','')}
@@ -385,12 +402,9 @@ $('wps').addEventListener('drop',e=>{const li=e.target.closest('li[data-i]');if(
 $('wps').addEventListener('dragend',()=>{dragFrom=null;renderList()});
 
 function renderStats(){
-  if(!routeInfo){$('sDist').textContent=$('sTime').textContent=$('sCurve').textContent='–';renderDays();return}
+  if(!routeInfo){$('sDist').textContent=$('sTime').textContent='–';renderDays();return}
   $('sDist').textContent=fmtDist(routeInfo.distance);
   $('sTime').textContent=fmtTime(routeInfo.duration);
-  const c=curviness(routeCoords);
-  $('sCurve').textContent=c<25?'Low':c<60?'Medium':c<110?'High':'Epic';
-  $('sCurve').title=Math.round(c)+'° of heading change per km';
   renderDays();
 }
 function toggleNight(i){wps[i].night=!wps[i].night;changed()}
