@@ -189,3 +189,7 @@ button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;fle
 .wname small.wsub .nightbtn{width:22px;height:22px;min-width:0;padding:0;font-size:13px;line-height:1}
 .wname small.wsub .wkm{margin-left:auto;min-width:0;padding-right:4px}
 #wps .wkm.wkmhead{max-width:none;white-space:nowrap}
+/* tighter gap between the address and the "Via point" line */
+.wname .wtitle{line-height:1.2}
+.wname small.wsub{line-height:1.1;margin-top:1px;font-size:12.5px}
+.wname small.wsub .nightbtn{height:16px;width:18px}
