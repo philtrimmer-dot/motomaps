@@ -202,7 +202,7 @@ fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boole
             route, state?.fix, follow = true, modifier = Modifier.fillMaxSize(), recenter = recenter,
             snap = state?.takeIf { !it.offRoute && it.distanceToLine < 30 }?.snapped,
             // keep the rider clear of the panels and show more road ahead
-            insets = if (landscape) Insets(top = 0.30, right = 0.42, bottom = 0.15) else Insets(top = 0.42, right = 0.0, bottom = 0.08),
+            insets = if (landscape) Insets(top = 0.20, right = 0.42, bottom = 0.35) else Insets(top = 0.42, right = 0.0, bottom = 0.08),
         )
         if (landscape) {
             // Turn and info on the right; ride controls bottom left, over the map
