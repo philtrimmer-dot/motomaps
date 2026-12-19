@@ -441,13 +441,13 @@ function renderMarkers(){
     const m=L.marker([w.lat,w.lng],{icon:iconFor(i),draggable:true,autoPan:true}).addTo(map);
     m.on('dragend',async()=>{const p=m.getLatLng();const sp=await snapped(p.lat,p.lng);if(!sp){renderMarkers();return}const [a,b]=sp;const old=wps[i];wps[i]={lat:a,lng:b,name:'',...(old?.night?{night:true}:{}),...(old?.fuel?{fuel:true}:{})};nameIt(wps[i]);changed()});
     m.bindPopup(()=>popMenu(w.name||'Point '+labelOf(i),ROLE_NAME[role(i)],[
-      role(i)!=='start'&&{icon:'▲',label:'Make start',run:()=>{openS=false;i?move(i,0):changed()}},
-      role(i)!=='end'&&{icon:'▼',label:'Make end',run:()=>{openE=false;i!==wps.length-1?move(i,wps.length-1):changed()}},
       i>0&&i<wps.length-1&&{icon:'☾',label:w.night?'Not an overnight stop':'Overnight stop here',run:()=>toggleNight(i)},
       i>0&&i<wps.length-1&&{icon:'⛽',label:w.fuel?'Not a fuel stop':'Make this a fuel stop',run:()=>toggleFuel(i)},
+      {icon:'✕',label:'Remove',danger:true,run:()=>removeAt(i)},
       '-',
-      {icon:'✕',label:'Remove',danger:true,run:()=>removeAt(i)}]),{className:'mm-pop',closeButton:false,minWidth:180});
-    m.on('contextmenu',ev=>{L.DomEvent.stop(ev);m.openPopup()});
+      role(i)!=='start'&&{icon:'▲',label:'Make start',run:()=>{openS=false;i?move(i,0):changed()}},
+      role(i)!=='end'&&{icon:'▼',label:'Make end',run:()=>{openE=false;i!==wps.length-1?move(i,wps.length-1):changed()}}]),{className:'mm-pop',closeButton:false,minWidth:180});
+    m.on('contextmenu',ev=>L.DomEvent.stop(ev)); // right-click does nothing on a stop; left-click opens its options
     markers.push(m);
   });
 }
@@ -694,8 +694,9 @@ map.on('contextmenu',e=>{
     else{if(!wps.length)openS=true;wps.push(w);openE=false}
     nameIt(w);changed()};
   L.popup({className:'mm-pop',closeButton:false,minWidth:180}).setLatLng(ll).setContent(popMenu('Add a point here','Snaps to the nearest road',[
-    {icon:'S',label:'Start here',run:put('start')},
     wps.length>=1&&{icon:'＋',label:'Via point here',run:put('via')},
+    wps.length>=1&&'-',
+    {icon:'S',label:'Start here',run:put('start')},
     {icon:'E',label:'End here',run:put('end')}])).openOn(map);
 });
 
