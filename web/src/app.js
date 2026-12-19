@@ -444,7 +444,7 @@ function renderList(){
   ul.innerHTML=wps.map((w,i)=>(multi&&(i===0||isNight(i-1))?`<li class="dayhdr">Day ${dayOf(i)}</li>`:'')+`<li draggable="true" tabindex="0" data-i="${i}" data-k="${keyOf(w)}"${isNight(i)?' class="night"':''} title="Drag to reorder (or Alt + ↑/↓)">
     <span class="grip" aria-hidden="true">⠿</span>
     <span class="dot" style="background:${colorOf(i)}">${isNight(i)?'☾':labelOf(i)}</span>
-    <span class="wname"><span class="wtitle">${esc(w.name||'Locating…')}</span><small class="wsub"><span>${ROLE_NAME[role(i)]}</span>
+    <span class="wname"><span class="wtitle" title="Click to type a different address">${esc(w.name||'Locating…')}</span><small class="wsub"><span>${ROLE_NAME[role(i)]}</span>
       ${i>0&&i<wps.length-1?`<button class="ib nightbtn${isNight(i)?' on':''}" data-a="night" aria-pressed="${isNight(i)}" aria-label="${isNight(i)?'Not an overnight stop':'Make this an overnight stop'}" title="${isNight(i)?'Not an overnight stop':'Overnight stop (end of day)'}">☾</button>`:''}
       ${i>0&&i<wps.length-1?`<button class="ib fuelbtn${isFuel(i)?' on':''}" data-a="fuel" aria-pressed="${isFuel(i)}" aria-label="${isFuel(i)?'Not a fuel stop':'Make this a fuel stop'}" title="${isFuel(i)?'Not a fuel stop':'Fuel stop: restart the km count here'}">⛽</button>`:''}
       <span class="wkm" data-i="${i}" title="Distance from the start of the trip"></span></small></span>
@@ -460,11 +460,46 @@ function renderList(){
   });
   movedW=null;movedA=null;
 }
+// Type a new address straight into a stop card. Its overnight and fuel settings stay.
+function editAt(li,i){
+  const t=li.querySelector('.wtitle');if(!t||li.querySelector('.wedit'))return;
+  li.draggable=false;
+  t.outerHTML=`<input class="wedit wtitle" type="search" autocomplete="off" aria-label="Type an address for this stop" placeholder="Type an address or place">`;
+  const q=li.querySelector('input.wedit');q.value=wps[i].name||'';
+  const ul=document.createElement('ul');ul.className='weditres';ul.hidden=true;li.append(ul);
+  q.focus();q.select();
+  let tm=null,seq=0,done=false;
+  const close=()=>{if(done)return;done=true;renderList()};
+  const choose=k=>{const p=ul._data?.[k];if(!p)return;done=true;
+    const w=Object.assign(wps[i],{lat:+p.lat,lng:+p.lon,name:p.display_name.split(',').slice(0,2).join(',')});
+    movedW=w;changed();map.setView([w.lat,w.lng],Math.max(map.getZoom(),11));msg('Stop moved to '+w.name+'.')};
+  q.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(async()=>{
+    const v=q.value.trim();if(v.length<3){ul.hidden=true;return}
+    const my=++seq;
+    try{const j=await placeSearch(v);if(my!==seq||done)return;
+      ul.innerHTML=j.length?j.map((p,k)=>`<li tabindex="0" data-k="${k}">${esc(p.display_name)}</li>`).join(''):'<li>No matches</li>';ul._data=j;ul.hidden=false}
+    catch{ul.innerHTML='<li>Search is unavailable right now</li>';ul.hidden=false}
+  },350)});
+  q.addEventListener('keydown',e=>{e.stopPropagation();
+    if(e.key==='Escape'){e.preventDefault();close()}
+    if(e.key==='Enter'){e.preventDefault();if(ul._data?.length)choose(0)}
+    if(e.key==='ArrowDown'){e.preventDefault();ul.querySelector('li[data-k]')?.focus()}});
+  ul.addEventListener('mousedown',e=>e.preventDefault()); // keep the box open while picking
+  ul.addEventListener('click',e=>{e.stopPropagation();const r=e.target.closest('li[data-k]');if(r)choose(+r.dataset.k)});
+  ul.addEventListener('keydown',e=>{e.stopPropagation();const r=e.target.closest('li[data-k]');if(!r)return;
+    if(e.key==='Enter')choose(+r.dataset.k);
+    if(e.key==='ArrowDown'){e.preventDefault();r.nextElementSibling?.focus()}
+    if(e.key==='ArrowUp'){e.preventDefault();(r.previousElementSibling||q).focus()}
+    if(e.key==='Escape')close()});
+  q.addEventListener('blur',()=>setTimeout(()=>{if(!li.contains(document.activeElement))close()},150));
+}
 const wKeys=new WeakMap();let wKn=0,movedW=null,movedA=null;
 function keyOf(w){if(!wKeys.has(w))wKeys.set(w,++wKn);return wKeys.get(w)}
 $('wps').addEventListener('click',e=>{
   const b=e.target.closest('button');const li=e.target.closest('li[data-i]');if(!li)return;
   const i=+li.dataset.i;
+  if(e.target.closest('.wedit'))return;
+  if(!b&&e.target.closest('.wtitle'))return editAt(li,i);
   if(!b){map.panTo([wps[i].lat,wps[i].lng]);markers[i]?.openPopup();return}
   if(b.dataset.a==='night')toggleNight(i);else if(b.dataset.a==='fuel')toggleFuel(i);else removeAt(i);
 });
