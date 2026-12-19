@@ -20,6 +20,12 @@
     <button id="sheetbtn" class="ib" aria-label="Collapse panel" style="margin-left:auto">▾</button>
   </header>
   <div id="topBtns"><button id="bNew" type="button">New ride</button><button id="bRides" type="button" class="pri">My rides</button></div>
+  <div id="acct" hidden>
+    <div id="acctOut"><p class="hint" style="margin:0 0 6px">☁ Sign in to keep your rides safe and on all your devices.</p>
+      <div class="row small-btns"><button id="bSignG" type="button">Sign in with Google</button><button id="bSignE" type="button">Email me a sign-in link</button></div></div>
+    <div id="acctIn" hidden><span id="acctWho"></span> · <a href="#" id="bSignOut">Sign out</a></div>
+    <p class="hint" id="acctMsg"></p>
+  </div>
   <div id="scroll">
     <form id="sform" role="search">
       <input id="q" type="search" placeholder="Search a place to add" autocomplete="off" aria-label="Search a place">
@@ -93,7 +99,7 @@
 
     <ul id="trips" hidden></ul>
     <p class="hint"><a href="#" id="mbShow" hidden>Mapbox settings</a></p>
-    <p class="hint">Trips are saved in this browser only. Road notices from NZTA (Waka Kotahi). Motorcycle routing by Valhalla (FOSSGIS), fallback OSRM, maps © OpenStreetMap contributors, OpenTopoMap, Esri. No-highway routing handles up to about 1,500 km per leg between points.</p>
+    <p class="hint"><span id="localNote">Trips are saved in this browser only. </span>Road notices from NZTA (Waka Kotahi). Motorcycle routing by Valhalla (FOSSGIS), fallback OSRM, maps © OpenStreetMap contributors, OpenTopoMap, Esri. No-highway routing handles up to about 1,500 km per leg between points.</p>
   </div>
 </aside>
 <div id="mapwrap" style="position:relative;min-height:0">

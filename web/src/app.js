@@ -9,6 +9,7 @@ import { trackStats } from './core/track.js';
 import { fmtDist, fmtTime, esc, fmtLL } from './core/format.js';
 import { HWY } from './core/highways.js';
 import { dayRanges, daySplit } from './core/days.js';
+import { initCloud } from './cloud.js';
 
 // a clean copy of this page as it loaded, for 'make a copy to share'
 const PAGE_HTML='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
@@ -1234,3 +1235,33 @@ function loadInitial(){
 
 {const d0=dirty;loadInitial();renderTrips();changed();dirty=location.hash.includes('r=')?true:d0;persistState()}setTimeout(fit,100);
 if(!wps.length)msg('Tip: search for your home town, or right-click the map to set your start.');
+
+// ---------- accounts and cloud saving (only when the site has a Firebase config) ----------
+function showAcct(u){
+  $('acctOut').hidden=!!u;$('acctIn').hidden=!u;
+  $('acctWho').textContent=u?`☁ Signed in as ${u.displayName||u.email||'you'}`:'';
+  if(!u)$('acctMsg').textContent='';
+}
+const cloud=initCloud({
+  getTrips:()=>store.get('mm.trips',[]),
+  setLocal:t=>store.set('mm.trips',t),
+  onChange:()=>{renderTrips();if(!$('rides').hidden)renderRides()},
+  status:s=>{$('acctMsg').textContent=s},
+  onUser:showAcct,
+});
+if(cloud){
+  tripHooks.push(t=>cloud.push(t));
+  $('acct').hidden=false;$('localNote').hidden=true;
+  $('bSignG').onclick=()=>cloud.signInGoogle().catch(e=>{if(e?.code!=='auth/popup-closed-by-user'&&e?.code!=='auth/cancelled-popup-request')$('acctMsg').textContent='Google sign-in didn’t finish. Try again, or use the email link.'});
+  $('bSignE').onclick=async()=>{
+    const r=await ask({title:'Email me a sign-in link',text:'Type your email address. We’ll send a link: open it on this device and you’re signed in. No password needed.',input:'',buttons:[{label:'Cancel',v:null},{label:'Send link',v:'ok',pri:1}]});
+    const email=r?.input.trim();if(!email)return;
+    if(!/^\S+@\S+\.\S+$/.test(email)){$('acctMsg').textContent='That doesn’t look like an email address.';return}
+    try{await cloud.sendLink(email);$('acctMsg').textContent=`Link sent to ${email}. Open it on this device to sign in (check spam if it’s not there in a minute).`}
+    catch(e){console.warn(e);$('acctMsg').textContent='Couldn’t send the link. Check the address and try again.'}
+  };
+  $('bSignOut').onclick=async e=>{e.preventDefault();
+    const r=await ask({title:'Sign out?',text:'Your saved rides stay safe in your account and come back when you sign in again. They’ll be removed from this browser.',buttons:[{label:'Cancel',v:null},{label:'Sign out',v:'ok',pri:1}]});
+    if(r)await cloud.signOut();
+  };
+}

@@ -222,3 +222,8 @@ button.mini{min-height:26px;padding:2px 8px;font-size:12px;border-radius:7px;fle
 /* fuel pump grey like the moon until it's switched on, then its normal red */
 .fuelbtn{filter:grayscale(1) brightness(1.6)}
 .fuelbtn.on{filter:none;opacity:1}
+/* account / cloud saving */
+#acct{padding:0 18px 10px;font-size:13px}
+#acctIn{color:var(--ink)}
+#acct .row button{flex:1}
+#acctMsg:empty{display:none}
