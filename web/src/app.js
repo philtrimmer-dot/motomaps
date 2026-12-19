@@ -476,7 +476,7 @@ function editAt(li,i){
   q.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(async()=>{
     const v=q.value.trim();if(v.length<3){ul.hidden=true;return}
     const my=++seq;
-    try{const j=await placeSearch(v);if(my!==seq||done)return;
+    try{const j=await placeSearch(v,[wps[i-1],wps[i+1]].filter(Boolean));if(my!==seq||done)return;
       ul.innerHTML=j.length?j.map((p,k)=>`<li tabindex="0" data-k="${k}">${esc(p.display_name)}</li>`).join(''):'<li>No matches</li>';ul._data=j;ul.hidden=false}
     catch{ul.innerHTML='<li>Search is unavailable right now</li>';ul.hidden=false}
   },350)});
@@ -834,14 +834,23 @@ $('q').addEventListener('input',()=>{clearTimeout(sTimer);sTimer=setTimeout(sear
 $('sform').addEventListener('submit',e=>{e.preventDefault();clearTimeout(sTimer);search()});
 // New Zealand place search. Photon (OpenStreetMap data) matches as you type, limited to NZ and nearest the map first;
 // Nominatim, limited to NZ, is the backup.
-async function placeSearch(q){
-  const c=map.getCenter(),lab=p=>{const a=[p.name,p.street&&p.housenumber?p.housenumber+' '+p.street:p.street,p.district||p.locality,p.city||p.county,p.state].filter(Boolean);return [...new Set(a)].join(', ')};
+// Results are sorted closest-first to the stops you already have (or the map view when there are none),
+// so "Bedford Road" near a Hamilton trip finds Te Kōwhai before Dunedin. Still one lookup, so no slower.
+function nearSort(list,near){
+  const pts=(near&&near.length?near:[map.getCenter()]).map(p=>[p.lat,p.lng]);
+  const d=x=>Math.min(...pts.map(p=>havA(p,[+x.lat,+x.lon])));
+  return list.map(x=>[d(x),x]).sort((a,b)=>a[0]-b[0]).map(z=>z[1]);
+}
+async function placeSearch(q,near=wps){
+  const ctr=near&&near.length?near[near.length-1]:map.getCenter();
+  const c={lat:ctr.lat,lng:ctr.lng},lab=p=>{const a=[p.name,p.street&&p.housenumber?p.housenumber+' '+p.street:p.street,p.district||p.locality,p.city||p.county,p.state].filter(Boolean);return [...new Set(a)].join(', ')};
   try{
-    const j=await (await fetch(`https://photon.komoot.io/api/?limit=6&bbox=166,-48,179,-34&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}&q=${encodeURIComponent(q)}`)).json();
+    const j=await (await fetch(`https://photon.komoot.io/api/?limit=12&bbox=166,-48,179,-34&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}&q=${encodeURIComponent(q)}`)).json();
     const f=(j.features||[]).filter(x=>(x.properties.countrycode||'NZ')==='NZ');
-    if(f.length)return f.map(x=>({display_name:lab(x.properties),lat:x.geometry.coordinates[1],lon:x.geometry.coordinates[0]}));
+    if(f.length){const seen=new Set();return nearSort(f.map(x=>({display_name:lab(x.properties),lat:x.geometry.coordinates[1],lon:x.geometry.coordinates[0]})),near)
+      .filter(x=>!seen.has(x.display_name)&&seen.add(x.display_name)).slice(0,8)}
   }catch{}
-  return await (await fetch(`${NOM}search?format=jsonv2&limit=6&countrycodes=nz&q=${encodeURIComponent(q)}`)).json();
+  return nearSort(await (await fetch(`${NOM}search?format=jsonv2&limit=10&countrycodes=nz&q=${encodeURIComponent(q)}`)).json(),near).slice(0,8);
 }
 async function search(){
   const q=$('q').value.trim();const ul=$('results');
