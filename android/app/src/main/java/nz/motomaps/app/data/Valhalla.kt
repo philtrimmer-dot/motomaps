@@ -37,7 +37,7 @@ object Valhalla {
             }
             put("costing", costing)
             putJsonObject("costing_options") { put(costing, opts) }
-            put("directions_type", "maneuvers")
+            put("directions_type", "instructions")
             put("units", "kilometers")
             put("language", "en-US")
         }.toString()

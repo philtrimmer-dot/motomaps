@@ -158,6 +158,8 @@ class NavTest {
         // request uses the website's route style settings
         assertTrue(Valhalla.request(ride.wps, "twisty").contains("\"use_primary\":0.2"))
         assertTrue(Valhalla.request(ride.wps, "fast").contains("\"costing\":\"auto\""))
+        // instructions, not bare maneuvers, or Valhalla leaves the turn text out
+        assertTrue(Valhalla.request(ride.wps, "fast").contains("\"directions_type\":\"instructions\""))
     }
 
     @Test fun matchSpotsADifferentRoute() {
