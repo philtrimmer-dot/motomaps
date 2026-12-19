@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
                         onRefresh = ::refresh,
                         onOpenGpx = { openGpx.launch(arrayOf("*/*")) },
                         onOpen = { screen = it.id; message = null },
+                        onSample = { screen = store.addSample().id; message = null },
                     )
                 }
             }

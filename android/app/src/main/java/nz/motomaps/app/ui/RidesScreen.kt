@@ -37,6 +37,7 @@ fun RidesScreen(
     onRefresh: () -> Unit,
     onOpenGpx: () -> Unit,
     onOpen: (Ride) -> Unit,
+    onSample: () -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize().background(Mm.bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp)) {
         item {
@@ -70,7 +71,10 @@ fun RidesScreen(
             }
         }
         if (rides.isEmpty()) item {
-            Text("No rides yet. Plan one on the website and save it, then tap Get latest rides.", color = Mm.mute, modifier = Modifier.padding(vertical = 16.dp))
+            Text("No rides yet. Plan one on the website and save it, then tap Get latest rides.", color = Mm.mute, modifier = Modifier.padding(top = 16.dp))
+        }
+        if (rides.none { it.id == "sample-wairarapa" }) item {
+            TextButton(onClick = onSample) { Text("Add a sample ride to try the app") }
         }
         items(rides, key = { it.id }) { r ->
             Column(

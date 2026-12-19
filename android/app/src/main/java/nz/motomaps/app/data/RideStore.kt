@@ -41,6 +41,27 @@ class RideStore(context: Context) {
         cloud.forEach { save(it) }
     }
 
+    /** A two-day ride over the Remutaka Hill to try the app without signing in. */
+    fun addSample(): Ride {
+        val r = Ride(
+            id = "sample-wairarapa",
+            name = "Sample: Wairarapa weekend",
+            wps = listOf(
+                Waypoint(-41.2865, 174.7762, "Wellington"),
+                Waypoint(-41.1245, 175.0705, "Upper Hutt"),
+                Waypoint(-41.2093, 175.4583, "Featherston", fuel = true),
+                Waypoint(-41.2316, 175.5272, "Martinborough", night = true),
+                Waypoint(-41.5880, 175.5195, "Cape Palliser road", fuel = false),
+                Waypoint(-40.9511, 175.6578, "Masterton"),
+            ),
+            mode = "twisty",
+            saved = System.currentTimeMillis(),
+            from = "gpx",
+        )
+        save(r)
+        return r
+    }
+
     fun get(id: String): Ride? = _rides.value.firstOrNull { it.id == id }
 
     fun delete(id: String) {
