@@ -14,7 +14,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nz.motomaps.app.Format
-import nz.motomaps.app.data.MapFile
 import nz.motomaps.app.data.Ride
 
 @Composable
@@ -33,18 +32,11 @@ fun RidesScreen(
     account: String?,
     busy: String?,
     message: String?,
-    map: MapFile.Status?,
-    mapReady: Boolean,
-    mapMobileData: Boolean,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onRefresh: () -> Unit,
     onOpenGpx: () -> Unit,
     onOpen: (Ride) -> Unit,
-    onMapDownload: () -> Unit,
-    onMapCancel: () -> Unit,
-    onMapDelete: () -> Unit,
-    onMapMobileData: (Boolean) -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize().background(Mm.bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp)) {
         item {
@@ -74,39 +66,6 @@ fun RidesScreen(
                         OutlinedButton(onClick = onOpenGpx) { Text("Open GPX file") }
                     }
                     TextButton(onClick = onSignOut) { Text("Sign out", color = Mm.mute) }
-                }
-            }
-        }
-        item {
-            Card {
-                Text("Offline map of New Zealand", fontWeight = FontWeight.Bold, color = Mm.ink)
-                when {
-                    map != null && map.running -> {
-                        val pct = if (map.total > 0) map.done.toFloat() / map.total else 0f
-                        Text(
-                            if (map.paused) "Waiting for ${if (mapMobileData) "a connection" else "wifi"}… ${Format.bytes(map.done)}"
-                            else "Downloading… ${Format.bytes(map.done)}${if (map.total > 0) " of ${Format.bytes(map.total)}" else ""}",
-                            color = Mm.mute, fontSize = 14.sp,
-                        )
-                        LinearProgressIndicator(progress = { pct }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                        TextButton(onClick = onMapCancel) { Text("Cancel") }
-                    }
-                    mapReady -> {
-                        Text("Saved on this phone. The map works anywhere in New Zealand with no signal.", color = Mm.mute, fontSize = 14.sp)
-                        Row {
-                            TextButton(onClick = onMapDownload) { Text("Update map") }
-                            TextButton(onClick = onMapDelete) { Text("Remove", color = Mm.mute) }
-                        }
-                    }
-                    else -> {
-                        if (map?.failed == true) Text("The download stopped. Try again.", color = Mm.stop, fontSize = 14.sp)
-                        Text("Download it once, on wifi, so the map works with no signal. Until then the map needs a connection.", color = Mm.mute, fontSize = 14.sp)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = mapMobileData, onCheckedChange = onMapMobileData)
-                            Text("Also use mobile data", color = Mm.mute, fontSize = 14.sp)
-                        }
-                        Button(onClick = onMapDownload) { Text("Download NZ map") }
-                    }
                 }
             }
         }

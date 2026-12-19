@@ -25,25 +25,17 @@ jobs:
         with:
           packages: 'platforms;android-37.1 build-tools;36.0.0'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Map fonts and icons (Protomaps basemaps-assets)
+      - name: Check the Mapbox token is set
+        env:
+          MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
         run: |
-          curl -sSL https://github.com/protomaps/basemaps-assets/archive/refs/heads/main.tar.gz | tar xz -C "$RUNNER_TEMP"
-          src="$RUNNER_TEMP/basemaps-assets-main"
-          dst=android/app/src/main/assets
-          mkdir -p "$dst/sprites" "$dst/fonts"
-          cp "$src"/sprites/v4/light.json "$src"/sprites/v4/light.png "$src"/sprites/v4/light@2x.json "$src"/sprites/v4/light@2x.png "$dst/sprites/"
-          for f in "Noto Sans Regular" "Noto Sans Medium" "Noto Sans Italic"; do
-            mkdir -p "$dst/fonts/$f"
-            for r in 0-255 256-511 512-767 768-1023 7680-7935 8192-8447 8448-8703; do
-              cp "$src/fonts/$f/$r.pbf" "$dst/fonts/$f/" || true
-            done
-          done
-          du -sh "$dst"
+          [ -n "$MAPBOX_TOKEN" ] || { echo "::error::Add the Mapbox public token as the repository secret MAPBOX_TOKEN"; exit 1; }
       - name: Test and build
         working-directory: android
         env:
           MM_VERSION_CODE: ${{ github.run_number }}
           MM_VERSION_NAME: 0.1.${{ github.run_number }}
+          MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
       - name: Publish to the android-test release
         env:

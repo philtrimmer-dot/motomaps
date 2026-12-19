@@ -26,7 +26,7 @@ fun RideScreen(
     route: NavRoute?,
     busy: String?,
     message: String?,
-    mapReady: Boolean,
+    mapSaved: Boolean,
     onBack: () -> Unit,
     onPrepare: () -> Unit,
     onStart: () -> Unit,
@@ -63,7 +63,7 @@ fun RideScreen(
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)); Text(busy, color = Mm.mute)
                 }
             } else if (route == null) {
-                Text("Get this ride ready while you have signal. It saves the turn-by-turn directions on the phone.", color = Mm.mute, fontSize = 14.sp)
+                Text("Get this ride ready while you're on wifi. It saves the turn-by-turn directions and the map along the route on the phone.", color = Mm.mute, fontSize = 14.sp)
                 Button(onClick = onPrepare, modifier = Modifier.padding(top = 8.dp)) { Text("Get ready for offline") }
             } else {
                 val note = when {
@@ -74,7 +74,7 @@ fun RideScreen(
                 }
                 Text(note, color = if (route.hasTurns) Mm.go else Mm.stop, fontSize = 14.sp)
                 Text("Saved " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(route.builtAt)), color = Mm.mute, fontSize = 13.sp)
-                if (!mapReady) Text("Tip: download the NZ map on the rides screen too, or the map will be blank without signal.", color = Mm.stop, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                if (!mapSaved) Text("The map along this ride isn't saved yet. Tap Refresh directions on wifi, or the map may be blank without signal.", color = Mm.stop, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                 Row(Modifier.padding(top = 10.dp)) {
                     Button(onClick = onStart, colors = ButtonDefaults.buttonColors(containerColor = Mm.go, contentColor = Color.Black)) { Text("Start riding") }
                     Spacer(Modifier.width(8.dp))

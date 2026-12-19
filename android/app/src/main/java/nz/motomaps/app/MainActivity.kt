@@ -18,25 +18,21 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nz.motomaps.app.data.*
 import nz.motomaps.app.ui.*
-import org.maplibre.android.MapLibre
+import com.mapbox.common.MapboxOptions
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     private lateinit var store: RideStore
-    private lateinit var mapFile: MapFile
+    private lateinit var mapOffline: MapOffline
 
     private var screen by mutableStateOf<String?>(null)     // ride id, or null for the list
     private var busy by mutableStateOf<String?>(null)
     private var message by mutableStateOf<String?>(null)
     private var account by mutableStateOf<String?>(null)
-    private var mapStatus by mutableStateOf<MapFile.Status?>(null)
-    private var mapReady by mutableStateOf(false)
-    private var mapMobileData by mutableStateOf(false)
     private var pendingStart: String? = null
     private var pendingSimulate = false
 
@@ -51,21 +47,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        MapLibre.getInstance(this)
+        MapboxOptions.accessToken = BuildConfig.MAPBOX_TOKEN
         enableEdgeToEdge()
         store = RideStore(this)
-        mapFile = MapFile(this)
-        mapReady = mapFile.ready
+        mapOffline = MapOffline(this)
         account = runCatching { Cloud.userEmail(this) }.getOrNull()
         handleIntent(intent)
-
-        lifecycleScope.launch {
-            while (true) {
-                mapStatus = mapFile.poll()
-                mapReady = mapFile.ready
-                delay(if (mapStatus?.running == true) 1000 else 4000)
-            }
-        }
 
         setContent {
             MotoTheme {
@@ -90,25 +77,21 @@ class MainActivity : ComponentActivity() {
                         BackHandler { screen = null; message = null }
                         val route = remember(ride, routesChanged) { store.route(ride.id) }
                         RideScreen(
-                            ride, route, busy, message, mapReady,
+                            ride, route, busy, message, remember(route) { mapOffline.hasRide(ride.id) },
                             onBack = { screen = null; message = null },
                             onPrepare = { prepare(ride) },
                             onStart = { startRide(ride.id, false) },
                             onSimulate = { startRide(ride.id, true) },
-                            onDelete = if (ride.from == "gpx") ({ store.delete(ride.id); screen = null }) else null,
+                            onDelete = if (ride.from == "gpx") ({ mapOffline.removeRide(ride.id); store.delete(ride.id); screen = null }) else null,
                         )
                     }
                     else -> RidesScreen(
-                        rides, readyIds, account, busy, message, mapStatus, mapReady, mapMobileData,
+                        rides, readyIds, account, busy, message,
                         onSignIn = ::signIn,
                         onSignOut = { Cloud.signOut(this); account = null },
                         onRefresh = ::refresh,
                         onOpenGpx = { openGpx.launch(arrayOf("*/*")) },
                         onOpen = { screen = it.id; message = null },
-                        onMapDownload = { mapFile.start(mapMobileData); mapStatus = mapFile.poll() },
-                        onMapCancel = { mapFile.cancel(); mapStatus = null },
-                        onMapDelete = { mapFile.delete(); mapReady = false },
-                        onMapMobileData = { mapMobileData = it },
                     )
                 }
             }
@@ -190,6 +173,11 @@ class MainActivity : ComponentActivity() {
                     RouteBuilder.build(ride) { p -> lifecycleScope.launch(Dispatchers.Main) { busy = p } }
                 }
                 store.saveRoute(route)
+                try {
+                    mapOffline.saveRide(route) { p -> busy = p }
+                } catch (e: Exception) {
+                    message = "Directions are saved, but the map didn't finish saving (${e.message}). Try again on wifi."
+                }
             } catch (e: Exception) {
                 message = "Couldn't get directions: ${e.message ?: "no connection"}. Try again when you have signal."
             }

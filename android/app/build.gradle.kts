@@ -22,8 +22,8 @@ android {
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"motomaps-94f3d\"")
         buildConfigField("String", "FIREBASE_APP_ID", "\"1:262208250486:web:2d43a2a39768f7492cb557\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"262208250486-jmv6f5hqni3nucf0cgh1m3sfvbdl62vj.apps.googleusercontent.com\"")
-        // Whole-of-NZ offline map, built by .github/workflows/android-map.yml
-        buildConfigField("String", "NZ_MAP_URL", "\"https://github.com/philtrimmer-dot/motomaps/releases/download/android-map-nz/nz.pmtiles\"")
+        // Mapbox public token for the app (no URL restriction, so it works on phones).
+        buildConfigField("String", "MAPBOX_TOKEN", "\"${(System.getenv("MAPBOX_TOKEN") ?: providers.gradleProperty("mapboxToken").orNull ?: "")}\"")
     }
 
     signingConfigs {
@@ -75,7 +75,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
 
-    implementation("org.maplibre.gl:android-sdk:13.8.0")
+    implementation("com.mapbox.maps:android-ndk27:11.37.1")
 
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-auth")

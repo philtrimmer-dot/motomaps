@@ -98,7 +98,7 @@ class NavTest {
         val nav = Navigator(r)
         var s: NavState? = null
         var off = false
-        repeat(2000) { s = nav.update(sim.step(it * 1000L)); if (s?.offRoute == true) off = true }
+        repeat(2000) { s = nav.update(sim.step(it * 1000L)); if (s.offRoute) off = true }
         assertFalse(off)
         assertTrue(s!!.finished)
     }

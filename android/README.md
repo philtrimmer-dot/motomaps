@@ -7,12 +7,13 @@ signal needed on the road.
 
 - **Your rides:** sign in with the same Google account as the website to get your
   saved rides, or open a GPX file from Export GPX.
-- **Get ready for offline:** while you have signal, the app asks the same route
-  server as the website for turn-by-turn directions and saves them on the phone.
-  It checks they follow your planned line. If they don't, it follows your line
-  without spoken turns instead of taking you somewhere else.
-- **Offline map:** one download of the whole of New Zealand (OpenStreetMap data),
-  built monthly by the `Android offline NZ map` GitHub workflow.
+- **Get ready for offline:** on wifi, the app asks the same route server as the
+  website for turn-by-turn directions and saves them on the phone. It checks they
+  follow your planned line. If they don't, it follows your line without spoken
+  turns instead of taking you somewhere else. It also saves the map.
+- **Offline map:** Mapbox Streets, the same look as the website: a low-detail map
+  of all of New Zealand, plus full detail in a 2.5 km band either side of each
+  ride you get ready.
 - **Riding:** your position on the map, the next turn and how far to it, spoken
   prompts, speed in km/h, distance and time to go, the next stop, the day of a
   multi-day ride, and a warning that points you back when you leave the route.
@@ -56,19 +57,19 @@ Firebase console › Project settings › **Add app** › Android, with
 
 ## For developers
 
-Kotlin and Jetpack Compose, MapLibre Native for the map (reading a local
-`.pmtiles` file), Firebase Auth and Firestore for rides
-(`users/{uid}/rides/{id}`, field `json`, as written by the website).
+Kotlin and Jetpack Compose, the Mapbox Maps SDK v11 for the map (offline via
+TileStore regions, see `data/MapOffline.kt`), Firebase Auth and Firestore for rides
+(`users/{uid}/rides/{id}`, field `json`, as written by the website). The Mapbox
+public token comes from the `MAPBOX_TOKEN` environment variable (the GitHub
+repository secret of that name in CI) or `mapboxToken` in your own
+`~/.gradle/gradle.properties`. It has no URL restriction because phone apps send
+no web address.
 
 ```
 cd android
 ./gradlew testDebugUnitTest   # route-following tests
 ./gradlew assembleDebug       # app/build/outputs/apk/debug/app-debug.apk
 ```
-
-`tools/make-style.mjs` regenerates `app/src/main/assets/style.json` from
-`@protomaps/basemaps`. Fonts and map icons are downloaded at build time (see
-`.github/workflows/android.yml`).
 
 The test key is committed on purpose so each test build installs over the last.
 Publishing on the Play Store will need a separate private key.
