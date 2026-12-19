@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                         BackHandler { screen = null; message = null }
                         val route = remember(ride, routesChanged) { store.route(ride.id) }
                         RideScreen(
-                            ride, route, busy, message, remember(route) { mapOffline.hasRide(ride.id) },
+                            ride, route, busy, message, remember(route, busy) { mapOffline.hasRide(ride.id) },
                             onBack = { screen = null; message = null },
                             onPrepare = { prepare(ride) },
                             onStart = { startRide(ride.id, false) },

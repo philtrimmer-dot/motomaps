@@ -134,10 +134,11 @@ fun RideMap(route: NavRoute?, fix: Fix?, follow: Boolean, modifier: Modifier = M
         map.style?.getSourceAs<GeoJsonSource>("me")?.geometry(pt)
         if (following) {
             map.easeTo(
-                CameraOptions.Builder().center(pt).zoom(16.0).pitch(45.0)
+                CameraOptions.Builder().center(pt).zoom(16.0).pitch(35.0)
                     .bearing(fix.bearing ?: map.cameraState.bearing)
-                    // keep the rider in the lower part of the screen, so you see more ahead
-                    .padding(EdgeInsets(mapView.height * 0.45, 0.0, 0.0, 0.0))
+                    // put the rider a little below the middle, clear of the panels at the bottom,
+                    // so you see more of the road ahead
+                    .padding(EdgeInsets(mapView.height * 0.32, 0.0, mapView.height * 0.22, 0.0))
                     .build(),
                 MapAnimationOptions.mapAnimationOptions { duration(900) },
             )

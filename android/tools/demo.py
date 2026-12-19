@@ -109,6 +109,9 @@ shot('9-later')
 rec.wait()
 pull('demo-2-riding')
 
+with open(f'{OUT}/route.json', 'w') as f:
+    f.write(adb('shell', 'run-as', PKG, 'cat', 'files/routes/sample-wairarapa.json', check=False))
+
 with open(f'{OUT}/logcat.txt', 'w') as f:
     f.write(adb('logcat', '-d', '-v', 'time', check=False))
 crash = 'FATAL EXCEPTION' in open(f'{OUT}/logcat.txt').read()
