@@ -168,4 +168,12 @@ class NavTest {
         val elsewhere = r.map { LatLng(it.lat + 0.01, it.lng) } // ~1 km north
         assertTrue(RouteBuilder.match(r, elsewhere) < 0.5)
     }
+
+    @Test fun samplesAlongALineWithHeadings() {
+        val r = lRoute()
+        val (pts, hdg) = RouteBuilder.sampleAlong(r.points, 2500.0)
+        assertEquals(5, pts.size) // start, 2.5, 5 (corner), 7.5 km, finish
+        assertEquals(90.0, hdg[1], 2.0)   // heading east
+        assertEquals(0.0, hdg[3], 2.0)    // heading north
+    }
 }

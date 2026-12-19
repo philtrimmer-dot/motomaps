@@ -186,8 +186,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Location permission is needed for a simulated ride too, because Android ties the riding notification to it. */
     private fun startRide(id: String, simulate: Boolean) {
+        if (simulate) { NavService.start(this, id, simulate = true); return }
         val need = buildList {
             add(Manifest.permission.ACCESS_FINE_LOCATION)
             add(Manifest.permission.ACCESS_COARSE_LOCATION)

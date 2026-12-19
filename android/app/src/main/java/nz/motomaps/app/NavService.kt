@@ -43,9 +43,14 @@ class NavService : Service(), LocationListener {
         private val _sim = MutableStateFlow<Simulator?>(null)
         val simulator: StateFlow<Simulator?> = _sim
 
+        /**
+         * A real ride runs as a foreground service with GPS, so it keeps going with the
+         * screen off. A simulated ride needs no GPS or location permission, so it runs
+         * as a plain service while the app is open.
+         */
         fun start(context: Context, rideId: String, simulate: Boolean = false) {
             val i = Intent(context, NavService::class.java).putExtra(EXTRA_RIDE, rideId).putExtra(EXTRA_SIMULATE, simulate)
-            context.startForegroundService(i)
+            if (simulate) context.startService(i) else context.startForegroundService(i)
         }
 
         fun stop(context: Context) {
@@ -66,7 +71,8 @@ class NavService : Service(), LocationListener {
         val id = intent?.getStringExtra(EXTRA_RIDE)
         val route = id?.let { RideStore(this).route(it) }
         if (route == null) { stopSelf(); return START_NOT_STICKY }
-        startForegroundNote(route.rideName)
+        val simulate = intent.getBooleanExtra(EXTRA_SIMULATE, false)
+        if (!simulate) startForegroundNote(route.rideName)
         navigator = Navigator(route)
         spoken.clear()
         _route.value = route
@@ -75,7 +81,7 @@ class NavService : Service(), LocationListener {
             ttsReady = ok == TextToSpeech.SUCCESS
             if (ttsReady) tts?.language = Locale.forLanguageTag("en-NZ").takeIf { tts?.isLanguageAvailable(it)!! >= 0 } ?: Locale.UK
         }
-        if (intent.getBooleanExtra(EXTRA_SIMULATE, false)) startSimulation(route) else startGps()
+        if (simulate) startSimulation(route) else startGps()
         return START_NOT_STICKY
     }
 

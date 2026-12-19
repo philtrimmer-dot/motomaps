@@ -68,7 +68,7 @@ fun RideScreen(
             } else {
                 val note = when {
                     route.hasTurns -> "Ready offline with turn-by-turn directions" +
-                        (route.mode?.takeIf { ride.mode == null }?.let { " (matched ${styleName(it)})" } ?: "") + "."
+                        (route.mode?.takeIf { ride.mode == null || it == "line" }?.let { if (it == "line") " following your line" else " (matched ${styleName(it)})" } ?: "") + "."
                     else -> "Ready offline. The route server's directions didn't match your planned line" +
                         " (${(route.match * 100).toInt()}% the same), so the app will follow your line without spoken turns."
                 }
@@ -109,5 +109,5 @@ fun RideScreen(
 }
 
 fun styleName(mode: String) = when (mode) {
-    "fast" -> "Fastest"; "short" -> "Shortest"; "nohwy" -> "No highways"; "twisty" -> "Twisty"; else -> mode
+    "fast" -> "Fastest"; "short" -> "Shortest"; "nohwy" -> "No highways"; "twisty" -> "Twisty"; "line" -> "following your line"; else -> mode
 }

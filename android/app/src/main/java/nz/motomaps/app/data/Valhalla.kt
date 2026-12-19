@@ -64,8 +64,10 @@ object Valhalla {
     private val SKIP = setOf(0, 1, 2, 3, 7, 8)
     private fun isArrive(type: Int) = type in 4..6
 
-    /** Turns a Valhalla /route answer into a NavRoute. */
-    fun parse(text: String, ride: Ride, mode: String): NavRoute {
+    /** The useful parts of one /route answer. Maneuver indexes are into [points]. */
+    class Trip(val points: List<LatLng>, val maneuvers: List<Maneuver>, val legStart: List<Int>, val length: Double, val time: Double)
+
+    fun parseTrip(text: String): Trip {
         val trip = Json.parseToJsonElement(text).jsonObject["trip"]?.jsonObject
             ?: throw IOException("no route found")
         val legs = trip["legs"]!!.jsonArray
@@ -97,21 +99,51 @@ object Valhalla {
             }
         }
         legStart.add(points.size - 1)
-        val stops = ride.wps.mapIndexed { i, w ->
-            Stop(index = legStart.getOrElse(i) { points.size - 1 }, name = w.name ?: "Point ${i + 1}", night = w.night, fuel = w.fuel)
-        }
         val summary = trip["summary"]!!.jsonObject
+        return Trip(points, maneuvers, legStart, summary["length"]!!.jsonPrimitive.double * 1000, summary["time"]!!.jsonPrimitive.double)
+    }
+
+    /** Turns a Valhalla /route answer into a NavRoute. */
+    fun parse(text: String, ride: Ride, mode: String): NavRoute {
+        val t = parseTrip(text)
+        val stops = ride.wps.mapIndexed { i, w ->
+            Stop(index = t.legStart.getOrElse(i) { t.points.size - 1 }, name = w.name ?: "Point ${i + 1}", night = w.night, fuel = w.fuel)
+        }
         return NavRoute(
             rideId = ride.id,
             rideName = ride.name,
-            shape = Polyline.encode(points, 6),
-            maneuvers = maneuvers,
+            shape = Polyline.encode(t.points, 6),
+            maneuvers = t.maneuvers,
             stops = stops,
-            distance = summary["length"]!!.jsonPrimitive.double * 1000,
-            duration = summary["time"]!!.jsonPrimitive.double,
+            distance = t.length,
+            duration = t.time,
             builtAt = System.currentTimeMillis(),
             source = "valhalla",
             mode = mode,
         )
     }
+
+    /**
+     * A route that passes through points along a recorded or drawn line, in the
+     * direction of travel, so the directions follow that line closely.
+     * Only the first and last points are stops.
+     */
+    fun requestAlong(points: List<LatLng>, headings: List<Double>): String = buildJsonObject {
+        putJsonArray("locations") {
+            points.forEachIndexed { i, p ->
+                addJsonObject {
+                    put("lat", Math.round(p.lat * 1e6) / 1e6)
+                    put("lon", Math.round(p.lng * 1e6) / 1e6)
+                    put("type", if (i == 0 || i == points.size - 1) "break" else "through")
+                    put("heading", Math.round(headings[i]).toInt())
+                    put("heading_tolerance", 60)
+                    put("radius", 25)
+                }
+            }
+        }
+        put("costing", "motorcycle")
+        put("directions_type", "instructions")
+        put("units", "kilometers")
+        put("language", "en-US")
+    }.toString()
 }

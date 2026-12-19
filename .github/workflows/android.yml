@@ -57,6 +57,26 @@ jobs:
               --title "MotoMaps Android (test build)" --notes "$notes"
           fi
 
+  online-check:
+    # Asks the real route server for directions, including along a recorded track.
+    # Separate from the build so a busy server never holds up a test build.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-37.1 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - working-directory: android
+        env:
+          ONLINE_TESTS: '1'
+          MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
+        run: ./gradlew --no-daemon testDebugUnitTest --tests '*OnlineRouteTest*' -i | grep -E "source=|Getting|Matching|PASSED|FAILED|match" || true; test -z "$(grep -l '<failure' app/build/test-results/testDebugUnitTest/*Online*.xml)"
+
   demo:
     # Runs the app on an emulator, rides the sample route with Simulate ride and
     # records the screen. Results go on the "android-demo" release page.

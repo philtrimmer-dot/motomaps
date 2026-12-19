@@ -10,6 +10,7 @@ import nz.motomaps.app.nav.*
  */
 object RouteBuilder {
     const val GOOD_MATCH = 0.95
+    const val ALONG_MATCH = 0.9
     const val MATCH_M = 60.0
 
     /** Share of the reference line's points that lie within MATCH_M of the route. */
@@ -59,6 +60,74 @@ object RouteBuilder {
         )
     }
 
+    /** Points every [step] metres along a line, with the direction of travel at each. */
+    fun sampleAlong(line: List<LatLng>, step: Double): Pair<List<LatLng>, List<Double>> {
+        val pts = ArrayList<LatLng>()
+        val hdg = ArrayList<Double>()
+        if (line.size < 2) return pts to hdg
+        var since = 0.0
+        pts.add(line[0]); hdg.add(Geo.bearing(line[0], line[1]))
+        for (i in 1 until line.size) {
+            since += Geo.distance(line[i - 1], line[i])
+            if (since >= step && i < line.size - 1) {
+                pts.add(line[i]); hdg.add(Geo.bearing(line[i - 1], line[i + 1])); since = 0.0
+            }
+        }
+        pts.add(line.last()); hdg.add(Geo.bearing(line[line.size - 2], line.last()))
+        return pts to hdg
+    }
+
+    const val CHUNK = 15
+
+    /**
+     * Turn-by-turn directions that follow the ride's own line, asked for in pieces
+     * of up to CHUNK points (the public route server's limit), then joined.
+     */
+    suspend fun followLine(ride: Ride, line: List<LatLng>, progress: (String) -> Unit): NavRoute {
+        val (pts, hdg) = sampleAlong(line, 2500.0)
+        val points = ArrayList<LatLng>()
+        val maneuvers = ArrayList<Maneuver>()
+        var length = 0.0
+        var time = 0.0
+        val starts = (0 until pts.size - 1 step CHUNK - 1).toList()
+        for ((n, from) in starts.withIndex()) {
+            val to = minOf(from + CHUNK - 1, pts.size - 1)
+            progress("Getting turn-by-turn directions along your line… ${n + 1} of ${starts.size}")
+            delay(1100)
+            val text = try {
+                Valhalla.post(Valhalla.requestAlong(pts.subList(from, to + 1), hdg.subList(from, to + 1)))
+            } catch (e: Exception) {
+                delay(3000) // busy server: try once more
+                Valhalla.post(Valhalla.requestAlong(pts.subList(from, to + 1), hdg.subList(from, to + 1)))
+            }
+            val t = Valhalla.parseTrip(text)
+            val offset = if (points.isEmpty()) 0 else points.size - 1
+            if (points.isEmpty()) points.addAll(t.points) else points.addAll(t.points.drop(1))
+            val lastChunk = to == pts.size - 1
+            t.maneuvers.filter { lastChunk || it.type !in 4..6 }.forEach { maneuvers.add(it.copy(index = it.index + offset)) }
+            length += t.length
+            time += t.time
+        }
+        // Place the ride's via points on the joined route, in order.
+        var prev = 0
+        val stops = ride.wps.mapIndexed { i, w ->
+            val p = LatLng(w.lat, w.lng)
+            var bi = prev
+            var bd = Double.MAX_VALUE
+            for (j in prev until points.size) {
+                val d = Geo.distance(p, points[j]); if (d < bd) { bd = d; bi = j }
+            }
+            if (i == ride.wps.size - 1) bi = maxOf(bi, points.size - 1).coerceAtMost(points.size - 1)
+            prev = bi
+            Stop(bi, w.name ?: "Point ${i + 1}", w.night, w.fuel)
+        }
+        return NavRoute(
+            rideId = ride.id, rideName = ride.name, shape = Polyline.encode(points, 6),
+            maneuvers = maneuvers, stops = stops, distance = length, duration = time,
+            builtAt = System.currentTimeMillis(), source = "valhalla", mode = "line",
+        )
+    }
+
     suspend fun build(ride: Ride, progress: (String) -> Unit = {}): NavRoute {
         val reference = ride.referenceLine()
         val modes = ride.mode?.let { listOf(it) } ?: listOf("twisty", "nohwy", "fast", "short")
@@ -80,7 +149,19 @@ object RouteBuilder {
             }
         }
         best?.let { if (it.match >= GOOD_MATCH || reference.size < 2) return it }
-        if (reference.size >= 2) return lineOnly(ride, reference).copy(match = best?.match ?: 0.0)
+        if (reference.size >= 2) {
+            // The route styles didn't reproduce the line (for example a ride recorded on
+            // another app), so ask for directions along the line itself.
+            try {
+                val along = followLine(ride, reference, progress)
+                val m = match(reference, along.points)
+                if (m >= ALONG_MATCH) return along.copy(match = m)
+                if (best == null || m > best.match) best = along.copy(match = m)
+            } catch (e: Exception) {
+                lastError = e
+            }
+            return lineOnly(ride, reference).copy(match = best?.match ?: 0.0)
+        }
         throw lastError ?: IllegalStateException("This ride has no route to follow")
     }
 }
