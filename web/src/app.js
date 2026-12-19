@@ -109,10 +109,19 @@ function drawFuel(list){
     const lat=e.lat??e.center?.lat,lng=e.lon??e.center?.lon;if(lat==null)return;
     L.marker([lat,lng],{icon:fuelIcon,title:e.tags?.name||e.tags?.brand||'Fuel'}).bindPopup(()=>fuelPopup(e)).addTo(fuelLayer)});
 }
+let fuelFileP=null;
+function fuelFile(){
+  if(!fuelFileP){const base=location.pathname.includes('/test/')?'../':'./';
+    fuelFileP=fetch(base+'data/fuel-nz.json').then(r=>r.ok?r.json():null).then(j=>j?.stations?.length?j.stations:null).catch(()=>null)}
+  return fuelFileP;
+}
 async function loadFuel(){
   if(!map.hasLayer(fuelLayer))return;
   const fh=$('fuelHint');
   if(map.getZoom()<9){fh.textContent='Zoom in closer to see fuel stations.';return}
+  // First choice: the all-NZ fuel file that GitHub refreshes every week (instant, no busy servers).
+  const all=await fuelFile();
+  if(all){const pb=map.getBounds().pad(0.3);drawFuel(all.filter(e=>pb.contains([e.lat,e.lon])));fh.textContent='';return}
   const b=map.getBounds(),g=0.25,r=v=>Math.floor(v/g)*g,fresh=Date.now()-FUEL_DAYS*864e5;
   const cells=[];for(let la=r(b.getSouth());la<b.getNorth();la+=g)for(let lo=r(b.getWest());lo<b.getEast();lo+=g)cells.push(`${la.toFixed(2)},${lo.toFixed(2)}`);
   const todo=[];
