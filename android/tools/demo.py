@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Drives the MotoMaps app on an emulator: adds the sample ride, gets it ready,
+simulates the ride, and saves screenshots and screen recordings to ./demo-out.
+Used by .github/workflows/android.yml. Needs adb on the PATH and one emulator running."""
+import os, re, subprocess, sys, time, xml.etree.ElementTree as ET
+
+OUT = 'demo-out'
+os.makedirs(OUT, exist_ok=True)
+PKG = 'nz.motomaps.app'
+
+
+def adb(*a, check=True, **kw):
+    return subprocess.run(['adb', *a], check=check, capture_output=True, text=True, **kw).stdout
+
+
+def shot(name):
+    with open(f'{OUT}/{name}.png', 'wb') as f:
+        f.write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
+    print('screenshot', name, flush=True)
+
+
+def nodes():
+    adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml', check=False)
+    xml = adb('shell', 'cat', '/sdcard/ui.xml', check=False)
+    try:
+        return list(ET.fromstring(xml[xml.find('<'):]).iter('node'))
+    except Exception:
+        return []
+
+
+def find(text):
+    for n in nodes():
+        if text.lower() in (n.get('text') or '').lower() or text.lower() in (n.get('content-desc') or '').lower():
+            b = [int(x) for x in re.findall(r'\d+', n.get('bounds'))]
+            return (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    return None
+
+
+def wait_for(text, timeout=60):
+    end = time.time() + timeout
+    while time.time() < end:
+        p = find(text)
+        if p:
+            return p
+        time.sleep(2)
+    return None
+
+
+def tap(text, timeout=60):
+    p = wait_for(text, timeout)
+    if not p:
+        shot('missing-' + re.sub(r'\W+', '-', text)[:30])
+        print('could not find', repr(text), flush=True)
+        return False
+    adb('shell', 'input', 'tap', str(p[0]), str(p[1]))
+    print('tapped', repr(text), flush=True)
+    time.sleep(1.5)
+    return True
+
+
+def record(name, seconds):
+    return subprocess.Popen(['adb', 'shell', 'screenrecord', '--bit-rate', '4000000', '--time-limit', str(seconds), f'/sdcard/{name}.mp4'])
+
+
+def pull(name):
+    adb('pull', f'/sdcard/{name}.mp4', f'{OUT}/{name}.mp4', check=False)
+
+
+ok = True
+adb('logcat', '-c', check=False)
+for perm in ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS']:
+    adb('shell', 'pm', 'grant', PKG, 'android.permission.' + perm, check=False)
+adb('shell', 'monkey', '-p', PKG, '-c', 'android.intent.category.LAUNCHER', '1')
+time.sleep(8)
+shot('1-rides')
+
+rec = record('demo-1-getting-ready', 170)
+ok &= tap('Add a sample ride')
+time.sleep(8)
+shot('2-ride')
+ok &= tap('Get ready for offline')
+time.sleep(5)
+shot('3-getting-ready')
+if not wait_for('Simulate ride', 240):
+    ok = False
+    shot('3b-not-ready')
+time.sleep(4)
+shot('4-ready')
+ok &= tap('Simulate ride')
+time.sleep(25)
+shot('5-riding')
+tap('4×', 10)
+time.sleep(40)
+shot('6-riding-4x')
+rec.wait()
+pull('demo-1-getting-ready')
+
+rec = record('demo-2-riding', 170)
+time.sleep(20)
+tap('Leave route', 10)
+time.sleep(25)
+shot('7-off-route')
+tap('Rejoin route', 10)
+time.sleep(25)
+shot('8-back-on-route')
+tap('10×', 10)
+time.sleep(60)
+shot('9-later')
+rec.wait()
+pull('demo-2-riding')
+
+with open(f'{OUT}/logcat.txt', 'w') as f:
+    f.write(adb('logcat', '-d', '-v', 'time', check=False))
+crash = 'FATAL EXCEPTION' in open(f'{OUT}/logcat.txt').read()
+print('steps ok:', bool(ok), 'crash:', crash, flush=True)
+open(f'{OUT}/result.txt', 'w').write(f'steps ok: {bool(ok)}\ncrash: {crash}\n')
