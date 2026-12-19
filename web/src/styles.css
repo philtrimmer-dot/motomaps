@@ -236,3 +236,5 @@ ul.weditres{position:absolute;left:30px;right:6px;top:100%;margin:2px 0 0;paddin
 #wps ul.weditres li:hover,#wps ul.weditres li:focus{background:rgba(255,255,255,.08);outline:none}
 #bSignOut{color:#fff;font-weight:600}
 .savebtn{width:100%;margin-top:8px}
+/* stop pins and fuel pins are clickable */
+.leaflet-marker-icon.leaflet-interactive{cursor:pointer}

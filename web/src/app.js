@@ -81,13 +81,17 @@ const fuelLayer=L.layerGroup(),fuelSeen=new Set(),fuelDone=new Set();let fuelTim
 const FUELS={'fuel:octane_91':'91','fuel:octane_95':'95','fuel:octane_98':'98','fuel:octane_100':'100','fuel:diesel':'Diesel','fuel:lpg':'LPG','fuel:e10':'E10'};
 const fuelIcon=L.divIcon({className:'fuelpin',html:'⛽',iconSize:[22,22],iconAnchor:[11,11]});
 window.mmAddFuel=(lat,lng,name)=>{map.closePopup();addPoint(lat,lng,name);msg(`Added ${name} as a via point.`)};
-function fuelPopup(e){
+// Clicking a fuel station: details plus "Make this a fuel stop", which adds it to the trip as a fuel stop
+// (or marks the stop that's already there).
+function fuelMenu(e){
   const t=e.tags||{},lat=e.lat??e.center?.lat,lng=e.lon??e.center?.lon;
   const name=t.name||t.brand||'Fuel station';
   const fuels=Object.entries(FUELS).filter(([k])=>t[k]==='yes').map(([,v])=>v).join(', ');
-  return `<div class="nz"><b>${esc(name)}</b>${t.brand&&t.brand!==name?`<br>${esc(t.brand)}`:''}`+
-    (fuels?`<br>Fuel: ${esc(fuels)}`:'')+(t.opening_hours?`<br>Hours: ${esc(t.opening_hours)}`:'')+
-    `<br><button type="button" class="pri" style="margin-top:6px" onclick="mmAddFuel(${lat},${lng},${esc(JSON.stringify(name))})">Add as via point</button></div>`;
+  const sub=[t.brand&&t.brand!==name?t.brand:'',fuels?'Fuel: '+fuels:'',t.opening_hours?'Hours: '+t.opening_hours:''].filter(Boolean).join(' · ');
+  const k=wps.findIndex(w=>hav(w,{lat,lng})<60);
+  return popMenu(name,sub,[
+    k>0&&k<wps.length-1?{icon:'⛽',label:wps[k].fuel?'Not a fuel stop':'Make this a fuel stop',run:()=>toggleFuel(k)}
+      :{icon:'⛽',label:'Make this a fuel stop',run:()=>{addPoint(lat,lng,name,{fuel:true});msg(`Added ${name} as a fuel stop.`)}}]);
 }
 // public Overpass servers get busy, so try a second one before giving up
 // free OpenStreetMap data servers (Overpass). The one that answered last time is tried first.
@@ -107,7 +111,7 @@ const FUEL_DAYS=30; // refresh a stored square after this many days
 function drawFuel(list){
   list.forEach(e=>{const id=e.type+e.id;if(fuelSeen.has(id))return;fuelSeen.add(id);
     const lat=e.lat??e.center?.lat,lng=e.lon??e.center?.lon;if(lat==null)return;
-    L.marker([lat,lng],{icon:fuelIcon,title:e.tags?.name||e.tags?.brand||'Fuel'}).bindPopup(()=>fuelPopup(e)).addTo(fuelLayer)});
+    L.marker([lat,lng],{icon:fuelIcon,title:e.tags?.name||e.tags?.brand||'Fuel'}).bindPopup(()=>fuelMenu(e),{className:'mm-pop',closeButton:false,minWidth:200}).addTo(fuelLayer)});
 }
 let fuelFileP=null;
 function fuelFile(){
@@ -440,7 +444,7 @@ function renderMarkers(){
       role(i)!=='start'&&{icon:'▲',label:'Make start',run:()=>{openS=false;i?move(i,0):changed()}},
       role(i)!=='end'&&{icon:'▼',label:'Make end',run:()=>{openE=false;i!==wps.length-1?move(i,wps.length-1):changed()}},
       i>0&&i<wps.length-1&&{icon:'☾',label:w.night?'Not an overnight stop':'Overnight stop here',run:()=>toggleNight(i)},
-      i>0&&i<wps.length-1&&{icon:'⛽',label:w.fuel?'Not a fuel stop':'Fuel stop?',run:()=>toggleFuel(i)},
+      i>0&&i<wps.length-1&&{icon:'⛽',label:w.fuel?'Not a fuel stop':'Make this a fuel stop',run:()=>toggleFuel(i)},
       '-',
       {icon:'✕',label:'Remove',danger:true,run:()=>removeAt(i)}]),{className:'mm-pop',closeButton:false,minWidth:180});
     m.on('contextmenu',ev=>{L.DomEvent.stop(ev);m.openPopup()});
@@ -569,8 +573,8 @@ function fillDayTotals(){
 function changed(){if(!wps.length)openS=openE=false;store.set('mm.open',[openS,openE]);renderMarkers();renderList();saveHash();route();if(wps.length||curId)markDirty()}
 function move(f,t){if(t<0||t>=wps.length||f===t)return;const [w]=wps.splice(f,1);wps.splice(t,0,w);movedW=w;changed()}
 function removeAt(i){wps.splice(i,1);changed()}
-function addPoint(lat,lng,name){
-  const w={lat,lng,name:name||''};
+function addPoint(lat,lng,name,extra){
+  const w={lat,lng,name:name||'',...(extra||{})};
   if(wps.length<2||openE)wps.push(w);
   else{ // insert where it adds the least straight-line detour
     let best=1,bc=Infinity;
