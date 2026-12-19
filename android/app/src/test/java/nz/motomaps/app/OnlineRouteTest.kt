@@ -48,6 +48,7 @@ class OnlineRouteTest {
         println("many: stops=${r.stops.map { it.index }} turns=${r.maneuvers.size} km=${r.distance / 1000}")
         assertEquals(12, r.stops.size)
         assertEquals(r.stops.map { it.index }.sorted(), r.stops.map { it.index })
+        assertEquals(12, r.stops.map { it.index }.toSet().size)
         assertEquals(r.points.size - 1, r.stops.last().index)
     }
 

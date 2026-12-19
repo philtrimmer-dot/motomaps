@@ -147,8 +147,8 @@ object RouteBuilder {
             if (points.isEmpty()) points.addAll(t.points) else points.addAll(t.points.drop(1))
             val lastChunk = to == ride.wps.size - 1
             t.maneuvers.filter { lastChunk || it.type !in 4..6 }.forEach { maneuvers.add(it.copy(index = it.index + offset)) }
-            // leg starts of this piece, without repeating the shared point
-            t.legStart.dropLast(1).drop(if (n == 0) 0 else 1).forEach { legStart.add(it + offset) }
+            // where each via point of this piece starts (its last point starts the next piece)
+            t.legStart.dropLast(1).forEach { legStart.add(it + offset) }
             length += t.length
             time += t.time
         }
