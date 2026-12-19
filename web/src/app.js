@@ -1230,7 +1230,8 @@ $('fImp').onchange=async e=>{
 
 // ---------- share link (hash) ----------
 function saveHash(){
-  const h=wps.map(w=>w.lat.toFixed(5)+','+w.lng.toFixed(5)).join(';');
+  // n = overnight stop, f = fuel stop, so shared links and refreshes keep them
+  const h=wps.map(w=>w.lat.toFixed(5)+','+w.lng.toFixed(5)+(w.night||w.fuel?','+(w.night?'n':'')+(w.fuel?'f':''):'')).join(';');
   try{history.replaceState(null,'',h?'#r='+h+'&m='+mode:location.pathname)}catch{}
   store.set('mm.current',wps);
 }
@@ -1239,16 +1240,23 @@ $('bLink').onclick=async()=>{
   try{await navigator.clipboard.writeText(location.href);msg('Link copied. Anyone who opens MotoMaps with it sees this route.')}
   catch{msg('Copy failed. Copy the address bar instead.')}
 };
+let linkIsNew=false;
 function loadInitial(){
   const m=location.hash.match(/r=([^&]+)(?:&m=(\w+))?/);
   if(m){
-    wps=decodeURIComponent(m[1]).split(';').map(s=>{const [a,b]=s.split(',').map(Number);return{lat:a,lng:b,name:''}}).filter(w=>isFinite(w.lat)&&isFinite(w.lng));
+    const fromLink=decodeURIComponent(m[1]).split(';').map(s=>{const [a,b,fl='']=s.split(',');const w={lat:Number(a),lng:Number(b),name:''};
+      if(fl.includes('n'))w.night=true;if(fl.includes('f'))w.fuel=true;return w}).filter(w=>isFinite(w.lat)&&isFinite(w.lng));
     if(m[2]&&['fast','short','nohwy','twisty'].includes(m[2])){mode=m[2]==='twisty'?'nohwy':m[2];document.querySelector(`input[name=mode][value=${mode}]`).checked=true}
-    wps.forEach(nameIt);curId=null;openS=openE=false;
+    // A refresh of your own plan: the link matches what this browser already has, so keep
+    // the place names, overnight and fuel stops, and which saved ride it is.
+    const mine=store.get('mm.current',[]);
+    const same=mine.length===fromLink.length&&mine.every((w,i)=>Math.abs(w.lat-fromLink[i].lat)<2e-5&&Math.abs(w.lng-fromLink[i].lng)<2e-5);
+    if(same){wps=mine.map((w,i)=>({...w,...(fromLink[i].night?{night:true}:{}),...(fromLink[i].fuel?{fuel:true}:{})}));const r=curId&&trips().find(x=>x.id===curId);if(r)$('tname').value=r.name;else curId=null}
+    else{wps=fromLink;wps.forEach(nameIt);curId=null;openS=openE=false;linkIsNew=true}
   }else{wps=store.get('mm.current',[]);const r=curId&&trips().find(x=>x.id===curId);if(r)$('tname').value=r.name;else curId=null}
 }
 
-{const d0=dirty;loadInitial();renderTrips();changed();dirty=location.hash.includes('r=')?true:d0;persistState()}setTimeout(fit,100);
+{const d0=dirty;loadInitial();renderTrips();changed();dirty=linkIsNew?true:d0;persistState()}setTimeout(fit,100);
 if(!wps.length)msg('Tip: search for your home town, or right-click the map to set your start.');
 
 // ---------- accounts and cloud saving (only when the site has a Firebase config) ----------
