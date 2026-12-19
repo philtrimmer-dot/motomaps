@@ -234,3 +234,4 @@ input.wedit{width:100%;min-height:0;height:22px;padding:1px 6px;font:inherit;fon
 ul.weditres{position:absolute;left:30px;right:6px;top:100%;margin:2px 0 0;padding:4px;list-style:none;z-index:50;background:var(--panel);border:1px solid rgba(255,255,255,.15);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.4);max-height:240px;overflow:auto}
 #wps ul.weditres li{display:block;padding:7px 8px;margin:0;border-radius:6px;cursor:pointer;font-size:13px;background:none;box-shadow:none;border:0}
 #wps ul.weditres li:hover,#wps ul.weditres li:focus{background:rgba(255,255,255,.08);outline:none}
+#bSignOut{color:#fff;font-weight:600}

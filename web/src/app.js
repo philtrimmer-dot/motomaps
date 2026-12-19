@@ -300,7 +300,7 @@ function mbPart(style,tok){
     // If the newer maps can't be drawn (token refused, or this browser can't draw them), fall back to the
     // standard picture maps so there is always a map, and say why.
     let drawn=false,why='';
-    const fallback=(reason,force)=>{if(mbRaster||(drawn&&!force))return;mbRaster=true;useMapbox(mbArgs[0],mbArgs[1]);$('mbBox').hidden=false;$('mbShow').hidden=true;
+    const fallback=(reason,force)=>{if(mbRaster||(drawn&&!force))return;mbRaster=true;useMapbox(mbArgs[0],mbArgs[1]);if(IS_TEST){$('mbBox').hidden=false;$('mbShow').hidden=true;}
       $('mbmsg').textContent=`Using the standard Mapbox maps (town names may sit under your route), because ${reason}.`};
     g.once('render',()=>{drawn=true;$('mbmsg').textContent='Using Mapbox. Switch styles with the layer button on the map.'});
     g.on('error',e=>{const st=e?.error?.status;why=(st?`Mapbox answered ${st}`:'')+(e?.error?.message?' '+e.error.message:'');
@@ -329,10 +329,13 @@ function useMapbox(tok,custom){
   map.removeLayer(current);current=Object.values(mbLayers)[0];
   try{current.addTo(map)}catch(e){if(!mbRaster){mbRaster=true;useMapbox(tok,custom);$('mbmsg').textContent='Using the standard Mapbox maps, because this browser can\'t draw the newer ones ('+e.message+').';return}}
   if(!mbRaster)$('mbmsg').textContent='Loading Mapbox…';
-  else{let ok=0,bad=0;current.on('tileload',()=>ok++);current.on('tileerror',()=>{if(++bad===3&&!ok){$('mbBox').hidden=false;$('mbShow').hidden=true;
+  else{let ok=0,bad=0;current.on('tileload',()=>ok++);current.on('tileerror',()=>{if(++bad===3&&!ok){if(IS_TEST){$('mbBox').hidden=false;$('mbShow').hidden=true;}
     $('mbmsg').textContent='Mapbox refused this token. Check it is your default public token (starts with pk.).'}})}
 }
-function showMbState(){const t=store.get('mm.mbkey',''),has=t||window.MM_SHARED_MB?.token;$('bMbShare').hidden=!t;$('mbBox').hidden=!!has;$('mbShow').hidden=!has;$('bMbOff').hidden=!t;$('mbkey').placeholder=t?'Mapbox token saved':'Paste your Mapbox public token (pk.…)';$('mbstyle').value=store.get('mm.mbstyle','')}
+// Mapbox settings are for Phil's test copy only and never appear on the live site.
+const IS_TEST=/\/test\//.test(location.pathname)||location.protocol==='file:'||location.hostname==='localhost';
+function showMbState(){if(!IS_TEST){['mbBox','mbShow','bMbShare','bMbOff'].forEach(id=>{const e=$(id);if(e)e.hidden=true});return}
+  const t=store.get('mm.mbkey',''),has=t||window.MM_SHARED_MB?.token;$('bMbShare').hidden=!t;$('mbBox').hidden=!!has;$('mbShow').hidden=!has;$('bMbOff').hidden=!t;$('mbkey').placeholder=t?'Mapbox token saved':'Paste your Mapbox public token (pk.…)';$('mbstyle').value=store.get('mm.mbstyle','')}
 $('bMb').onclick=()=>{const t=$('mbkey').value.trim()||store.get('mm.mbkey','');
   if(!/^pk\./.test(t)){$('mbmsg').textContent='That doesn\'t look like a public token. It should start with pk.';return}
   store.set('mm.mbkey',t);store.set('mm.mbstyle',$('mbstyle').value.trim());$('mbkey').value='';showMbState();mbRaster=!USE_GL;useMapbox(t,store.get('mm.mbstyle',''))};
