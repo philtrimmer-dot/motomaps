@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+# Downloaded at build time (see .github/workflows/android.yml)
+app/src/main/assets/fonts/
+app/src/main/assets/sprites/

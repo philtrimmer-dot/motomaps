@@ -17,6 +17,7 @@ Live version: https://philtrimmer-dot.github.io/motomaps/
 | `web/src/core/` | Shared logic with no page code: distances, route lines, ride stats, formatting, state highway names |
 | `web/src/styles.css` | MotoMaps' look |
 | `tests/` | Automatic tests for `web/src/core` |
+| `android/` | The Android riding app (offline navigation). See `android/README.md` |
 | `index.html` | The built single-file app that GitHub Pages serves (made by `npm run build`, don't edit by hand) |
 | `config.js` | Mapbox public token for the hosted version, restricted in Mapbox to this web address |
 

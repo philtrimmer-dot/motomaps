@@ -1,0 +1,52 @@
+name: Android offline NZ map
+# Cuts New Zealand out of the latest Protomaps OpenStreetMap build and puts it
+# on the "android-map-nz" release page, where the app downloads it.
+on:
+  schedule:
+    - cron: '0 15 1 * *'   # monthly
+  push:
+    paths:
+      - '.github/workflows/android-map.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the pmtiles tool
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R protomaps/go-pmtiles -p '*Linux_x86_64.tar.gz' -O pmtiles.tgz
+          tar xzf pmtiles.tgz pmtiles
+          ./pmtiles version || true
+      - name: Extract New Zealand
+        run: |
+          # Daily builds are named by date; use the newest one that exists.
+          key=""
+          for i in $(seq 0 14); do
+            k="$(date -u -d "-$i day" +%Y%m%d).pmtiles"
+            if curl -sfI "https://build.protomaps.com/$k" >/dev/null; then key=$k; break; fi
+          done
+          [ -n "$key" ] || { echo "No recent Protomaps build found"; exit 1; }
+          echo "Using build $key"
+          echo "BUILD=$key" >> "$GITHUB_ENV"
+          # Main islands, Stewart Island and nearby; max zoom 14 (the app zooms in further from it).
+          ./pmtiles extract "https://build.protomaps.com/$key" nz.pmtiles --bbox=165.8,-47.4,178.9,-34.1 --maxzoom=14 --download-threads=8
+          ls -la nz.pmtiles
+          ./pmtiles show nz.pmtiles | head -30
+      - name: Publish to the android-map-nz release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          size=$(du -m nz.pmtiles | cut -f1)
+          notes="Offline map of New Zealand for the MotoMaps Android app: OpenStreetMap data via Protomaps build ${BUILD}, ${size} MB. Map data © OpenStreetMap contributors."
+          if gh release view android-map-nz >/dev/null 2>&1; then
+            gh release upload android-map-nz nz.pmtiles --clobber
+            gh release edit android-map-nz --notes "$notes"
+          else
+            gh release create android-map-nz nz.pmtiles --target "$GITHUB_SHA" \
+              --title "MotoMaps offline NZ map" --notes "$notes"
+          fi

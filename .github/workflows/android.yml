@@ -1,0 +1,62 @@
+name: Android test build
+# Builds the MotoMaps Android app, runs its tests, and puts the installable
+# file on the "android-test" release page for testers.
+on:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android-test
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-37.1 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Map fonts and icons (Protomaps basemaps-assets)
+        run: |
+          curl -sSL https://github.com/protomaps/basemaps-assets/archive/refs/heads/main.tar.gz | tar xz -C "$RUNNER_TEMP"
+          src="$RUNNER_TEMP/basemaps-assets-main"
+          dst=android/app/src/main/assets
+          mkdir -p "$dst/sprites" "$dst/fonts"
+          cp "$src"/sprites/v4/light.json "$src"/sprites/v4/light.png "$src"/sprites/v4/light@2x.json "$src"/sprites/v4/light@2x.png "$dst/sprites/"
+          for f in "Noto Sans Regular" "Noto Sans Medium" "Noto Sans Italic"; do
+            mkdir -p "$dst/fonts/$f"
+            for r in 0-255 256-511 512-767 768-1023 7680-7935 8192-8447 8448-8703; do
+              cp "$src/fonts/$f/$r.pbf" "$dst/fonts/$f/" || true
+            done
+          done
+          du -sh "$dst"
+      - name: Test and build
+        working-directory: android
+        env:
+          MM_VERSION_CODE: ${{ github.run_number }}
+          MM_VERSION_NAME: 0.1.${{ github.run_number }}
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+      - name: Publish to the android-test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk MotoMaps-test.apk
+          notes="MotoMaps for Android, test build 0.1.${{ github.run_number }} from ${GITHUB_REF_NAME} (${GITHUB_SHA::7}), $(date -u '+%d %b %Y %H:%M') UTC.
+
+          Download MotoMaps-test.apk below and open it on the phone (or drag it onto the Android Studio emulator)."
+          if gh release view android-test >/dev/null 2>&1; then
+            gh release upload android-test MotoMaps-test.apk --clobber
+            gh release edit android-test --notes "$notes" --prerelease
+          else
+            gh release create android-test MotoMaps-test.apk --prerelease --target "$GITHUB_SHA" \
+              --title "MotoMaps Android (test build)" --notes "$notes"
+          fi

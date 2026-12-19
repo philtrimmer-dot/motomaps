@@ -1,0 +1,169 @@
+package nz.motomaps.app
+
+import nz.motomaps.app.data.Gpx
+import nz.motomaps.app.data.Ride
+import nz.motomaps.app.data.RouteBuilder
+import nz.motomaps.app.data.Valhalla
+import nz.motomaps.app.nav.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class NavTest {
+    /** A 10 km line heading east from Wellington-ish, with a turn at 5 km heading north for 5 km. */
+    private fun lRoute(): NavRoute {
+        val pts = ArrayList<LatLng>()
+        val lat0 = -41.0
+        val lng0 = 175.0
+        val dLng = 100.0 / (111_320 * Math.cos(Math.toRadians(lat0)))   // 100 m east
+        val dLat = 100.0 / 111_320                                       // 100 m north
+        for (i in 0..50) pts.add(LatLng(lat0, lng0 + i * dLng))
+        for (i in 1..50) pts.add(LatLng(lat0 + i * dLat, lng0 + 50 * dLng))
+        return NavRoute(
+            rideId = "t", rideName = "Test", shape = Polyline.encode(pts),
+            maneuvers = listOf(Maneuver(50, 15, "Turn left onto North Road."), Maneuver(100, 4, "You have arrived.")),
+            stops = listOf(Stop(0, "Start"), Stop(50, "Corner", night = true), Stop(100, "Finish")),
+            distance = 10_000.0, duration = 600.0, builtAt = 0, source = "valhalla",
+        )
+    }
+
+    @Test fun polylineRoundTrip() {
+        val pts = listOf(LatLng(-41.28646, 174.77624), LatLng(-41.3, 174.8), LatLng(-36.84846, 174.76334))
+        val back = Polyline.decode(Polyline.encode(pts, 6), 6)
+        assertEquals(pts.size, back.size)
+        pts.zip(back).forEach { (a, b) -> assertEquals(a.lat, b.lat, 1e-6); assertEquals(a.lng, b.lng, 1e-6) }
+        // Google's documented example, precision 5
+        val g = Polyline.decode("_p~iF~ps|U_ulLnnqC_mqNvxq`@", 5)
+        assertEquals(38.5, g[0].lat, 1e-5); assertEquals(-120.2, g[0].lng, 1e-5)
+        assertEquals(43.252, g[2].lat, 1e-5); assertEquals(-126.453, g[2].lng, 1e-5)
+    }
+
+    @Test fun routeLengthIsAboutTenKm() {
+        assertEquals(10_000.0, lRoute().length, 30.0)
+    }
+
+    @Test fun followsTheLineAndGivesNextTurn() {
+        val r = lRoute()
+        val nav = Navigator(r)
+        // 2 km along, 10 m to the side
+        val p = Geo.interpolate(r.points[20], r.points[20], 0.0)
+        val s = nav.update(Fix(p.lat + 10.0 / 111_320, p.lng, speed = 25.0))
+        assertFalse(s.offRoute)
+        assertEquals(2000.0, s.progress, 15.0)
+        assertEquals("Turn left onto North Road.", s.next?.text)
+        assertEquals(3000.0, s.distanceToNext, 20.0)
+        assertEquals("Corner", s.nextStop?.name)
+        assertEquals(1, s.day)
+    }
+
+    @Test fun afterTheCornerItIsDayTwoAndHeadingForTheFinish() {
+        val r = lRoute()
+        val nav = Navigator(r)
+        for (i in 0..70 step 5) nav.update(Fix(r.points[i].lat, r.points[i].lng))
+        val s = nav.update(Fix(r.points[70].lat, r.points[70].lng))
+        assertEquals(7000.0, s.progress, 15.0)
+        assertEquals(2, s.day)
+        assertEquals("Finish", s.nextStop?.name)
+        assertEquals(4, s.next?.type)
+    }
+
+    @Test fun warnsWhenOffRouteAfterAFewFixesAndRecovers() {
+        val r = lRoute()
+        val nav = Navigator(r)
+        nav.update(Fix(r.points[10].lat, r.points[10].lng))
+        val off = 300.0 / 111_320
+        var s = nav.update(Fix(r.points[12].lat - off, r.points[12].lng))
+        assertFalse("one bad fix is not enough", s.offRoute)
+        s = nav.update(Fix(r.points[13].lat - off, r.points[13].lng))
+        s = nav.update(Fix(r.points[14].lat - off, r.points[14].lng))
+        assertTrue(s.offRoute)
+        assertEquals(300.0, s.distanceToLine, 15.0)
+        assertEquals(0.0, s.bearingToLine!!, 2.0) // the line is due north
+        // the plan's progress stays where we left it
+        assertEquals(1000.0, s.progress, 15.0)
+        s = nav.update(Fix(r.points[16].lat, r.points[16].lng))
+        assertFalse(s.offRoute)
+        assertEquals(1600.0, s.progress, 15.0)
+    }
+
+    @Test fun finishes() {
+        val r = lRoute()
+        val nav = Navigator(r)
+        for (i in 0..100 step 10) nav.update(Fix(r.points[i].lat, r.points[i].lng))
+        assertTrue(nav.update(Fix(r.points[100].lat, r.points[100].lng)).finished)
+    }
+
+    @Test fun simulatorDrivesTheWholeRoute() {
+        val r = lRoute()
+        val sim = Simulator(r)
+        val nav = Navigator(r)
+        var s: NavState? = null
+        var off = false
+        repeat(2000) { s = nav.update(sim.step(it * 1000L)); if (s?.offRoute == true) off = true }
+        assertFalse(off)
+        assertTrue(s!!.finished)
+    }
+
+    @Test fun readsTheWebsitesGpx() {
+        val gpx = """<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="MotoMaps" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>Rimutakas loop</name></metadata>
+  <rte>
+    <name>Rimutakas loop</name>
+    <rtept lat="-41.286460" lon="174.776236"><name>Wellington</name></rtept>
+    <rtept lat="-41.120000" lon="175.330000"><name>Martinborough</name><type>overnight</type></rtept>
+    <rtept lat="-40.950000" lon="175.660000"><name>Masterton</name></rtept>
+  </rte>
+  <trk><name>Rimutakas loop</name><trkseg>
+      <trkpt lat="-41.286460" lon="174.776236"/>
+      <trkpt lat="-41.200000" lon="175.000000"/>
+      <trkpt lat="-40.950000" lon="175.660000"/>
+  </trkseg></trk>
+</gpx>"""
+        val ride = Gpx.parse(gpx.byteInputStream(), "file", "g1")
+        assertEquals("Rimutakas loop", ride.name)
+        assertEquals(3, ride.wps.size)
+        assertTrue(ride.wps[1].night)
+        assertEquals(2, ride.days)
+        assertEquals(3, ride.referenceLine().size)
+    }
+
+    @Test fun readsTheWebsitesSavedRide() {
+        val json = """{"id":"r1","name":"Coromandel","wps":[{"lat":-36.8,"lng":175.0,"name":"A"},{"lat":-36.9,"lng":175.5,"name":"B","night":true},{"lat":-37.0,"lng":175.8,"name":"C","fuel":true}],"mode":"twisty","dist":120000,"time":7200,"line":"_p~iF~ps|U_ulLnnqC","created":1,"saved":2,"ver":3,"open":[false,false]}"""
+        val r = Ride.fromWebJson(json)!!
+        assertEquals("twisty", r.mode)
+        assertTrue(r.wps[2].fuel)
+        assertEquals(2, r.referenceLine().size)
+    }
+
+    @Test fun valhallaAnswerBecomesARoute() {
+        val leg1 = Polyline.encode(listOf(LatLng(-41.0, 175.0), LatLng(-41.0, 175.01), LatLng(-41.0, 175.02)))
+        val leg2 = Polyline.encode(listOf(LatLng(-41.0, 175.02), LatLng(-41.01, 175.02)))
+        val answer = """{"trip":{"summary":{"length":2.8,"time":200},"legs":[
+          {"shape":"$leg1","maneuvers":[{"type":1,"instruction":"Head east.","begin_shape_index":0},
+             {"type":4,"instruction":"You have arrived at B.","begin_shape_index":2}]},
+          {"shape":"$leg2","maneuvers":[{"type":2,"instruction":"Head south.","begin_shape_index":0},
+             {"type":10,"instruction":"Turn right onto Main Road.","verbal_pre_transition_instruction":"Turn right onto Main Road.","street_names":["Main Road"],"begin_shape_index":1},
+             {"type":4,"instruction":"You have arrived at C.","begin_shape_index":1}]}]}}"""
+        val ride = Ride("x", "X", listOf(
+            nz.motomaps.app.data.Waypoint(-41.0, 175.0, "A"),
+            nz.motomaps.app.data.Waypoint(-41.0, 175.02, "B", night = true),
+            nz.motomaps.app.data.Waypoint(-41.01, 175.02, "C")))
+        val r = Valhalla.parse(answer, ride, "twisty")
+        assertEquals(4, r.points.size)
+        assertEquals(listOf(0, 2, 3), r.stops.map { it.index })
+        assertEquals(listOf(10, 4), r.maneuvers.map { it.type })
+        assertEquals(3, r.maneuvers[0].index)
+        assertEquals("Main Road", r.maneuvers[0].street)
+        assertEquals(2800.0, r.distance, 0.1)
+        // request uses the website's route style settings
+        assertTrue(Valhalla.request(ride.wps, "twisty").contains("\"use_primary\":0.2"))
+        assertTrue(Valhalla.request(ride.wps, "fast").contains("\"costing\":\"auto\""))
+    }
+
+    @Test fun matchSpotsADifferentRoute() {
+        val r = lRoute().points
+        assertEquals(1.0, RouteBuilder.match(r, r), 0.001)
+        val elsewhere = r.map { LatLng(it.lat + 0.01, it.lng) } // ~1 km north
+        assertTrue(RouteBuilder.match(r, elsewhere) < 0.5)
+    }
+}
