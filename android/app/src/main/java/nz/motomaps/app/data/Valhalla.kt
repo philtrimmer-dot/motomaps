@@ -128,16 +128,17 @@ object Valhalla {
      * direction of travel, so the directions follow that line closely.
      * Only the first and last points are stops.
      */
-    fun requestAlong(points: List<LatLng>, headings: List<Double>): String = buildJsonObject {
+    fun requestAlong(points: List<LatLng>, headings: List<Double>, strict: Boolean = true): String = buildJsonObject {
         putJsonArray("locations") {
             points.forEachIndexed { i, p ->
                 addJsonObject {
                     put("lat", Math.round(p.lat * 1e6) / 1e6)
                     put("lon", Math.round(p.lng * 1e6) / 1e6)
                     put("type", if (i == 0 || i == points.size - 1) "break" else "through")
-                    put("heading", Math.round(headings[i]).toInt())
-                    put("heading_tolerance", 60)
-                    put("radius", 25)
+                    if (strict) {
+                        put("heading", Math.round(headings[i]).toInt())
+                        put("heading_tolerance", 60)
+                    }
                 }
             }
         }

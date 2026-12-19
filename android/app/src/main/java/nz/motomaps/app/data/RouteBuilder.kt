@@ -97,8 +97,9 @@ object RouteBuilder {
             val text = try {
                 Valhalla.post(Valhalla.requestAlong(pts.subList(from, to + 1), hdg.subList(from, to + 1)))
             } catch (e: Exception) {
-                delay(3000) // busy server: try once more
-                Valhalla.post(Valhalla.requestAlong(pts.subList(from, to + 1), hdg.subList(from, to + 1)))
+                // A busy server, or a point it couldn't match in that direction: wait, then try without directions.
+                delay(2500)
+                Valhalla.post(Valhalla.requestAlong(pts.subList(from, to + 1), hdg.subList(from, to + 1), strict = false))
             }
             val t = Valhalla.parseTrip(text)
             val offset = if (points.isEmpty()) 0 else points.size - 1
@@ -159,6 +160,7 @@ object RouteBuilder {
                 if (best == null || m > best.match) best = along.copy(match = m)
             } catch (e: Exception) {
                 lastError = e
+                progress("Couldn't get directions along the line: ${e.message}")
             }
             return lineOnly(ride, reference).copy(match = best?.match ?: 0.0)
         }
