@@ -39,7 +39,10 @@ fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boole
     var simSpeed by remember(sim) { mutableDoubleStateOf(1.0) }
     var simOff by remember(sim) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Mm.bg)) {
-        RideMap(route, state?.fix, follow = true, modifier = Modifier.fillMaxSize(), recenter = recenter)
+        RideMap(
+            route, state?.fix, follow = true, modifier = Modifier.fillMaxSize(), recenter = recenter,
+            snap = state?.takeIf { !it.offRoute && it.distanceToLine < 30 }?.snapped,
+        )
 
         // Next instruction
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp)) {

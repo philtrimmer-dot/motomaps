@@ -1,6 +1,7 @@
 package nz.motomaps.app.ui
 
 import android.annotation.SuppressLint
+import android.view.animation.LinearInterpolator
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,7 +34,11 @@ import com.mapbox.maps.plugin.gestures.OnMoveListener
 import com.mapbox.maps.plugin.gestures.gestures
 import nz.motomaps.app.data.MapOffline
 import nz.motomaps.app.nav.Fix
+import nz.motomaps.app.nav.Geo
+import nz.motomaps.app.nav.LatLng
 import nz.motomaps.app.nav.NavRoute
+
+private const val GLIDE_MS = 1000L
 
 private fun routeFeatures(route: NavRoute): Pair<Feature, FeatureCollection> {
     val line = Feature.fromGeometry(LineString.fromLngLats(route.points.map { Point.fromLngLat(it.lng, it.lat) }))
@@ -79,7 +84,11 @@ private fun addRider(style: Style) {
  */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-fun RideMap(route: NavRoute?, fix: Fix?, follow: Boolean, modifier: Modifier = Modifier, recenter: Int = 0) {
+fun RideMap(
+    route: NavRoute?, fix: Fix?, follow: Boolean, modifier: Modifier = Modifier, recenter: Int = 0,
+    /** Where to show the rider: the matching point on the planned line while on route. */
+    snap: LatLng? = null,
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val density = LocalDensity.current.density
@@ -127,21 +136,49 @@ fun RideMap(route: NavRoute?, fix: Fix?, follow: Boolean, modifier: Modifier = M
         })
     }
 
+    // The rider glides from one GPS fix to the next (they come once a second), with the
+    // camera moving at the same steady pace, so the dot stays put on screen.
+    var shown by remember { mutableStateOf<Point?>(null) }
+    var heading by remember { mutableStateOf<Double?>(null) }
     LaunchedEffect(fix, styleReady) {
         if (!follow || !styleReady || fix == null) return@LaunchedEffect
         val map = mapView.mapboxMap
-        val pt = Point.fromLngLat(fix.lng, fix.lat)
-        map.style?.getSourceAs<GeoJsonSource>("me")?.geometry(pt)
+        val target = snap?.let { Point.fromLngLat(it.lng, it.lat) } ?: Point.fromLngLat(fix.lng, fix.lat)
+        // GPS direction is unreliable when nearly stopped, so keep the last one then.
+        if (fix.bearing != null && (fix.speed ?: 0.0) > 2.0) heading = fix.bearing
+        val from = shown
+        val glide = from != null && Geo.distance(from.latitude(), from.longitude(), target.latitude(), target.longitude()) < 2000
         if (following) {
             map.easeTo(
-                CameraOptions.Builder().center(pt).zoom(16.0).pitch(35.0)
-                    .bearing(fix.bearing ?: map.cameraState.bearing)
+                CameraOptions.Builder().center(target).zoom(16.0).pitch(35.0)
+                    .bearing(heading ?: map.cameraState.bearing)
                     // put the rider a little below the middle, clear of the panels at the bottom,
                     // so you see more of the road ahead
                     .padding(EdgeInsets(mapView.height * 0.32, 0.0, mapView.height * 0.22, 0.0))
                     .build(),
-                MapAnimationOptions.mapAnimationOptions { duration(900) },
+                MapAnimationOptions.mapAnimationOptions {
+                    duration(if (glide) GLIDE_MS else 0)
+                    interpolator(LinearInterpolator())
+                },
             )
+        }
+        val source = map.style?.getSourceAs<GeoJsonSource>("me")
+        if (!glide) {
+            shown = target
+            source?.geometry(target)
+            return@LaunchedEffect
+        }
+        val start = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val t = ((now - start) / 1e6 / GLIDE_MS).coerceAtMost(1.0)
+            val p = Point.fromLngLat(
+                from!!.longitude() + (target.longitude() - from.longitude()) * t,
+                from.latitude() + (target.latitude() - from.latitude()) * t,
+            )
+            shown = p
+            source?.geometry(p)
+            if (t >= 1.0) break
         }
     }
 
