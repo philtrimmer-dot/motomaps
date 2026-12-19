@@ -16,7 +16,7 @@
 <aside id="side">
   <header>
     <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="#ff4d3d"/><path d="M6 22c4-9 7 2 11-6s7-4 11-9" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="6" cy="22" r="2.6" fill="#fff"/><circle cx="28" cy="7" r="2.6" fill="#fff"/></svg>
-    <h1>Moto<b>Maps</b> <small style="font-size:11px;font-weight:400;opacity:.6">v19 Dec 7:24pm</small></h1>
+    <h1>Moto<b>Maps</b> <small style="font-size:11px;font-weight:400;opacity:.6">v19 Dec 7:28pm</small></h1>
     <button id="sheetbtn" class="ib" aria-label="Collapse panel" style="margin-left:auto">▾</button>
   </header>
   <div id="topBtns"><button id="bNew" type="button">New ride</button><button id="bRides" type="button" class="pri">My rides</button></div>
@@ -64,6 +64,9 @@
       <button id="bRev" type="button">Reverse</button>
       <button id="bLoc" type="button">My location</button>
     </div>
+    <input id="tname" type="hidden">
+    <button id="bSave" type="button" class="pri savebtn">Save ride</button>
+    <p class="hint" id="saveState" style="margin:6px 0 0"></p>
     <button id="bClear" type="button" class="clearbtn">Clear trip</button>
 
     <div id="mbBox">
@@ -79,13 +82,8 @@
     <p class="hint" id="mbmsg">With a token, the map uses Mapbox styles (Outdoors is best for riding: hills, tracks and gravel roads). The token is kept in this browser only.</p>
 
     </div>
-    <h2>Save and export</h2>
-    <div class="row">
-      <input id="tname" type="hidden">
-      <button id="bSave" type="button" class="pri">Save ride</button>
-    </div>
-    <p class="hint" id="saveState" style="margin:6px 0 0"></p>
-    <div class="row small-btns" style="margin-top:8px">
+    <h2>Export and import</h2>
+    <div class="row small-btns">
       <button id="bGpx" type="button" title="Save this planned route as a GPX file for a GPS or another app">Export GPX</button>
       <button id="bImp" type="button" title="Open a GPX route as a ride to plan and edit. MotoMaps works out the roads.">Import a route to plan</button>
       <button id="bImpDone" type="button" title="Add a GPX track you have already ridden. It is kept exactly as ridden, goes under Completed in My rides and shows on the roads I've ridden layer.">Import a ride I've completed</button>
