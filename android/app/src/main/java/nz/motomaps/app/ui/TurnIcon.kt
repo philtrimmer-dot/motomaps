@@ -114,8 +114,8 @@ fun TurnIcon(sign: TurnSign, modifier: Modifier, color: Color = Color.White) {
                 head(at(x2, 0.58f) + Offset(0f, hs * 0.55f), 180.0, hs, color)
             }
             is TurnSign.Roundabout -> {
-                val c = at(0.5f, 0.45f)
-                val r = s * 0.2f
+                val c = at(0.5f, 0.55f)
+                val r = s * 0.17f
                 // NZ roundabouts go clockwise: from the bottom, round to the exit.
                 var travel = ((sign.angle - 180 + 720) % 360)
                 if (travel < 20) travel += 360.0
@@ -130,11 +130,11 @@ fun TurnIcon(sign: TurnSign, modifier: Modifier, color: Color = Color.White) {
                 )
                 val exitDeg = sign.angle
                 val exitPt = c + dir(exitDeg) * r
-                val tip = c + dir(exitDeg) * (r + s * 0.2f)
+                val tip = c + dir(exitDeg) * (r + s * 0.16f)
                 drawLine(color, exitPt, tip, strokeWidth = w, cap = StrokeCap.Round)
                 head(tip + dir(exitDeg) * (hs * 0.5f), exitDeg, hs * 0.9f, color)
                 sign.exit?.let { n ->
-                    val t = measurer.measure("$n", TextStyle(color = color, fontSize = (s * 0.17f / density).sp, fontWeight = FontWeight.Bold))
+                    val t = measurer.measure("$n", TextStyle(color = color, fontSize = (s * 0.15f / density).sp, fontWeight = FontWeight.Bold))
                     drawText(t, topLeft = Offset(c.x - t.size.width / 2f, c.y - t.size.height / 2f))
                 }
             }

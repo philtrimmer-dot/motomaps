@@ -86,7 +86,7 @@ private fun InfoBox(kind: InfoKind, other: InfoKind, value: InfoValue?, onChange
 @Composable
 private fun TurnBox(route: NavRoute, state: NavState?, modifier: Modifier) {
     val off = state?.offRoute == true
-    val small = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 34.sp)
+    val small = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 26.sp)
     Column(
         modifier.background(if (off) Color(0xF2B3261E) else panel, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
