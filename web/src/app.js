@@ -912,6 +912,7 @@ async function askName(start,title,text){
 const vName=x=>x.name+(x.ver?` (v.${x.ver})`:'');
 async function saveRide(asCopy,quiet){
   if(wps.length<2){msg('Add at least a start and an end first.');return false}
+  if(!(await requireSignIn()))return false;
   let t=trips(),name=$('tname').value.trim();
   // Saving over a ride that's already saved always asks first, so nothing is overwritten by accident.
   // A changed name is offered as the new ride's name.
@@ -1237,6 +1238,27 @@ function loadInitial(){
 if(!wps.length)msg('Tip: search for your home town, or right-click the map to set your start.');
 
 // ---------- accounts and cloud saving (only when the site has a Firebase config) ----------
+// Saving a ride needs an account, so rides are never kept only in one browser where they could be lost.
+// Planning still works without signing in; the plan in progress stays in this browser until it's saved.
+async function requireSignIn(){
+  if(!cloud||cloud.user)return true;
+  const r=await ask({title:'Sign in to save your ride',text:'Rides are saved to your account, so they’re safe if your browser is cleared and you can open them on any device. Your plan stays here while you sign in.',buttons:[{label:'Cancel',v:null},{label:'Email me a link',v:'email'},{label:'Sign in with Google',v:'google',pri:1}]});
+  if(!r)return false;
+  if(r.v==='google'){
+    try{await cloud.signInGoogle();return true}
+    catch(e){if(e?.code!=='auth/popup-closed-by-user'&&e?.code!=='auth/cancelled-popup-request')msg('Google sign-in didn’t finish. Try again, or use the email link.');return false}
+  }
+  await emailLink();
+  msg('Open the link in your email, then press Save ride again. Your plan will still be here.');
+  return false;
+}
+async function emailLink(){
+  const r=await ask({title:'Email me a sign-in link',text:'Type your email address. We’ll send a link: open it on this device and you’re signed in. No password needed.',input:'',buttons:[{label:'Cancel',v:null},{label:'Send link',v:'ok',pri:1}]});
+  const email=r?.input.trim();if(!email)return;
+  if(!/^\S+@\S+\.\S+$/.test(email)){$('acctMsg').textContent='That doesn’t look like an email address.';return}
+  try{await cloud.sendLink(email);$('acctMsg').textContent=`Link sent to ${email}. Open it on this device to sign in (check spam if it’s not there in a minute).`}
+  catch(e){console.warn(e);$('acctMsg').textContent='Couldn’t send the link. Check the address and try again.'}
+}
 function showAcct(u){
   $('acctOut').hidden=!!u;$('acctIn').hidden=!u;
   $('acctWho').textContent=u?`☁ Signed in as ${u.displayName||u.email||'you'}`:'';
@@ -1253,13 +1275,7 @@ if(cloud){
   tripHooks.push(t=>cloud.push(t));
   $('acct').hidden=false;$('localNote').hidden=true;
   $('bSignG').onclick=()=>cloud.signInGoogle().catch(e=>{if(e?.code!=='auth/popup-closed-by-user'&&e?.code!=='auth/cancelled-popup-request')$('acctMsg').textContent='Google sign-in didn’t finish. Try again, or use the email link.'});
-  $('bSignE').onclick=async()=>{
-    const r=await ask({title:'Email me a sign-in link',text:'Type your email address. We’ll send a link: open it on this device and you’re signed in. No password needed.',input:'',buttons:[{label:'Cancel',v:null},{label:'Send link',v:'ok',pri:1}]});
-    const email=r?.input.trim();if(!email)return;
-    if(!/^\S+@\S+\.\S+$/.test(email)){$('acctMsg').textContent='That doesn’t look like an email address.';return}
-    try{await cloud.sendLink(email);$('acctMsg').textContent=`Link sent to ${email}. Open it on this device to sign in (check spam if it’s not there in a minute).`}
-    catch(e){console.warn(e);$('acctMsg').textContent='Couldn’t send the link. Check the address and try again.'}
-  };
+  $('bSignE').onclick=emailLink;
   $('bSignOut').onclick=async e=>{e.preventDefault();
     const r=await ask({title:'Sign out?',text:'Your saved rides stay safe in your account and come back when you sign in again. They’ll be removed from this browser.',buttons:[{label:'Cancel',v:null},{label:'Sign out',v:'ok',pri:1}]});
     if(r)await cloud.signOut();
