@@ -917,13 +917,14 @@ async function saveRide(asCopy,quiet){
   // Saving over a ride that's already saved always asks first, so nothing is overwritten by accident.
   // A changed name is offered as the new ride's name.
   if(!asCopy&&curId&&!quiet){const old=t.find(x=>x.id===curId);
-    if(old){const renamed=name&&name.toLowerCase()!==old.name.toLowerCase();
-      if(!dirty&&!renamed){msg(`No changes to save. “${vName(old)}” is up to date.`);return true}
+    if(old){
+      if(!dirty){msg(`No changes to save. “${vName(old)}” is up to date.`);return true}
       const r=await ask({title:`Update “${vName(old)}”?`,
-        text:renamed?`You changed the name to “${name}”. Update the saved ride (and rename it), or keep it as it was and save this as a new ride?`
-          :'Update the saved ride with your changes, or keep it as it was and save this as a new ride?',
+        text:'Update the saved ride with your changes, or keep it as it was and save this as a new ride. You can change the name here too.',
+        input:old.name,
         buttons:[{label:'Cancel',v:null},{label:'Save as new ride',v:'copy'},{label:'Update',v:'update',pri:1,cls:'good'}]});
       if(!r)return false;
+      name=r.input.trim()||old.name;
       if(r.v==='copy')asCopy=true}}
   if(asCopy&&curId){const keep=curId;curId=null;
     const old0=t.find(x=>x.id===keep),n=await askName(name&&old0&&name.toLowerCase()!==old0.name.toLowerCase()?name:`${name||'Ride'} copy`,'Save as a new ride','The ride you opened stays as it was. Give this copy its own name.');
