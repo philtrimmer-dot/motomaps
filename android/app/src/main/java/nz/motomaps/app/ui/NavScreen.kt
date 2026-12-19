@@ -167,7 +167,7 @@ fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boole
             modifier.background(Color(0xEE123540), RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Simulated", color = Mm.stop, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text("Simulated", color = Mm.stop, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
             for (x in listOf(1.0, 4.0, 10.0)) {
                 TextButton(onClick = { simSpeed = x; sim.speedUp = x }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Text("${x.toInt()}×", color = if (simSpeed == x) Mm.accent else Mm.mute, fontWeight = FontWeight.Bold)
@@ -202,18 +202,22 @@ fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boole
             route, state?.fix, follow = true, modifier = Modifier.fillMaxSize(), recenter = recenter,
             snap = state?.takeIf { !it.offRoute && it.distanceToLine < 30 }?.snapped,
             // keep the rider clear of the panels and show more road ahead
-            insets = if (landscape) Insets(top = 0.30, right = 0.42, bottom = 0.0) else Insets(top = 0.42, right = 0.0, bottom = 0.08),
+            insets = if (landscape) Insets(top = 0.30, right = 0.42, bottom = 0.15) else Insets(top = 0.42, right = 0.0, bottom = 0.08),
         )
         if (landscape) {
-            // Everything on the right
+            // Turn and info on the right; ride controls bottom left, over the map
             Column(
-                Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.40f)
+                Modifier.align(Alignment.TopEnd).fillMaxWidth(0.42f)
                     .systemBarsPadding().padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 InfoPanel(Modifier.fillMaxWidth())
                 Instruction(Modifier.fillMaxWidth())
-                Spacer(Modifier.weight(1f))
+            }
+            Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth(0.56f).systemBarsPadding().padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 SimBar(Modifier.fillMaxWidth())
                 Buttons(Modifier.fillMaxWidth())
             }
