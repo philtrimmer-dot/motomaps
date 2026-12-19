@@ -836,10 +836,16 @@ $('sform').addEventListener('submit',e=>{e.preventDefault();clearTimeout(sTimer)
 // Nominatim, limited to NZ, is the backup.
 // Results are sorted closest-first to the stops you already have (or the map view when there are none),
 // so "Bedford Road" near a Hamilton trip finds Te Kōwhai before Dunedin. Still one lookup, so no slower.
-function nearSort(list,near){
+// Places whose name contains every word you typed come first (so fuzzy look-alikes don't jump ahead),
+// then closest first within each group.
+const normQ=t=>(' '+t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ')+' ')
+  .replace(/ rd /g,' road ').replace(/ st /g,' street ').replace(/ ave? /g,' avenue ').replace(/ hwy /g,' highway ').replace(/ dr /g,' drive ').replace(/ pl /g,' place ');
+function nearSort(list,near,q=''){
   const pts=(near&&near.length?near:[map.getCenter()]).map(p=>[p.lat,p.lng]);
   const d=x=>Math.min(...pts.map(p=>havA(p,[+x.lat,+x.lon])));
-  return list.map(x=>[d(x),x]).sort((a,b)=>a[0]-b[0]).map(z=>z[1]);
+  const words=normQ(q).trim().split(/\s+/).filter(Boolean);
+  const miss=x=>{const n=normQ(x.display_name||'');return words.some(w=>!n.includes(' '+w))?1:0};
+  return list.map(x=>[miss(x),d(x),x]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(z=>z[2]);
 }
 async function placeSearch(q,near=wps){
   const ctr=near&&near.length?near[near.length-1]:map.getCenter();
@@ -847,10 +853,10 @@ async function placeSearch(q,near=wps){
   try{
     const j=await (await fetch(`https://photon.komoot.io/api/?limit=12&bbox=166,-48,179,-34&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}&q=${encodeURIComponent(q)}`)).json();
     const f=(j.features||[]).filter(x=>(x.properties.countrycode||'NZ')==='NZ');
-    if(f.length){const seen=new Set();return nearSort(f.map(x=>({display_name:lab(x.properties),lat:x.geometry.coordinates[1],lon:x.geometry.coordinates[0]})),near)
+    if(f.length){const seen=new Set();return nearSort(f.map(x=>({display_name:lab(x.properties),lat:x.geometry.coordinates[1],lon:x.geometry.coordinates[0]})),near,q)
       .filter(x=>!seen.has(x.display_name)&&seen.add(x.display_name)).slice(0,8)}
   }catch{}
-  return nearSort(await (await fetch(`${NOM}search?format=jsonv2&limit=10&countrycodes=nz&q=${encodeURIComponent(q)}`)).json(),near).slice(0,8);
+  return nearSort(await (await fetch(`${NOM}search?format=jsonv2&limit=10&countrycodes=nz&q=${encodeURIComponent(q)}`)).json(),near,q).slice(0,8);
 }
 async function search(){
   const q=$('q').value.trim();const ul=$('results');
