@@ -35,6 +35,22 @@ class OnlineRouteTest {
         assertEquals(5, r.stops.size)
     }
 
+    @Test fun plannedRideWithManyPointsIsSplit() = runBlocking {
+        online()
+        Thread.sleep(1500)
+        val many = (0..11).map { i ->
+            val a = loop[minOf(i / 3, loop.size - 2)]
+            val b = loop[minOf(i / 3, loop.size - 2) + 1]
+            val t = (i % 3) / 3.0
+            Waypoint(a.lat + (b.lat - a.lat) * t, a.lng + (b.lng - a.lng) * t, "P$i")
+        }
+        val r = RouteBuilder.routeVia(Ride("m", "Many", many, mode = "fast"), "fast")
+        println("many: stops=${r.stops.map { it.index }} turns=${r.maneuvers.size} km=${r.distance / 1000}")
+        assertEquals(12, r.stops.size)
+        assertEquals(r.stops.map { it.index }.sorted(), r.stops.map { it.index })
+        assertEquals(r.points.size - 1, r.stops.last().index)
+    }
+
     @Test fun recordedTrackOnlyGetsDirectionsAlongIt() = runBlocking {
         online()
         // Pretend someone recorded this loop on another app: only a track, start and finish.

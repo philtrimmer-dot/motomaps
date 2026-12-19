@@ -77,14 +77,15 @@ object RouteBuilder {
         return pts to hdg
     }
 
-    const val CHUNK = 15
+    /** The public route server takes at most 10 points per request. */
+    const val CHUNK = 10
 
     /**
      * Turn-by-turn directions that follow the ride's own line, asked for in pieces
-     * of up to CHUNK points (the public route server's limit), then joined.
+     * of up to CHUNK points, then joined.
      */
     suspend fun followLine(ride: Ride, line: List<LatLng>, progress: (String) -> Unit): NavRoute {
-        val (pts, hdg) = sampleAlong(line, 2500.0)
+        val (pts, hdg) = sampleAlong(line, 3000.0)
         val points = ArrayList<LatLng>()
         val maneuvers = ArrayList<Maneuver>()
         var length = 0.0
@@ -129,6 +130,39 @@ object RouteBuilder {
         )
     }
 
+    /** The route through the ride's via points in one style, in pieces when there are more than CHUNK. */
+    suspend fun routeVia(ride: Ride, mode: String): NavRoute {
+        if (ride.wps.size <= CHUNK) return Valhalla.parse(Valhalla.post(Valhalla.request(ride.wps, mode)), ride, mode)
+        val points = ArrayList<LatLng>()
+        val maneuvers = ArrayList<Maneuver>()
+        val legStart = ArrayList<Int>()
+        var length = 0.0
+        var time = 0.0
+        val starts = (0 until ride.wps.size - 1 step CHUNK - 1).toList()
+        for ((n, from) in starts.withIndex()) {
+            val to = minOf(from + CHUNK - 1, ride.wps.size - 1)
+            if (n > 0) delay(1100)
+            val t = Valhalla.parseTrip(Valhalla.post(Valhalla.request(ride.wps.subList(from, to + 1), mode)))
+            val offset = if (points.isEmpty()) 0 else points.size - 1
+            if (points.isEmpty()) points.addAll(t.points) else points.addAll(t.points.drop(1))
+            val lastChunk = to == ride.wps.size - 1
+            t.maneuvers.filter { lastChunk || it.type !in 4..6 }.forEach { maneuvers.add(it.copy(index = it.index + offset)) }
+            // leg starts of this piece, without repeating the shared point
+            t.legStart.dropLast(1).drop(if (n == 0) 0 else 1).forEach { legStart.add(it + offset) }
+            length += t.length
+            time += t.time
+        }
+        legStart.add(points.size - 1)
+        val stops = ride.wps.mapIndexed { i, w ->
+            Stop(legStart.getOrElse(i) { points.size - 1 }, w.name ?: "Point ${i + 1}", w.night, w.fuel)
+        }
+        return NavRoute(
+            rideId = ride.id, rideName = ride.name, shape = Polyline.encode(points, 6),
+            maneuvers = maneuvers, stops = stops, distance = length, duration = time,
+            builtAt = System.currentTimeMillis(), source = "valhalla", mode = mode,
+        )
+    }
+
     suspend fun build(ride: Ride, progress: (String) -> Unit = {}): NavRoute {
         val reference = ride.referenceLine()
         val modes = ride.mode?.let { listOf(it) } ?: listOf("twisty", "nohwy", "fast", "short")
@@ -139,7 +173,7 @@ object RouteBuilder {
                 if (n > 0) delay(1100) // the public route server asks for at most one request a second
                 progress(if (modes.size > 1) "Matching route style ${n + 1} of ${modes.size}…" else "Getting turn-by-turn directions…")
                 try {
-                    val r = Valhalla.parse(Valhalla.post(Valhalla.request(ride.wps, mode)), ride, mode)
+                    val r = routeVia(ride, mode)
                     val m = match(reference, r.points)
                     val scored = r.copy(match = m)
                     if (best == null || m > best.match) best = scored
