@@ -109,6 +109,14 @@ shot('9-later')
 rec.wait()
 pull('demo-2-riding')
 
+# Landscape
+adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0', check=False)
+adb('shell', 'settings', 'put', 'system', 'user_rotation', '1', check=False)
+time.sleep(8)
+shot('10-landscape')
+adb('shell', 'settings', 'put', 'system', 'user_rotation', '0', check=False)
+time.sleep(4)
+
 with open(f'{OUT}/route.json', 'w') as f:
     f.write(adb('shell', 'run-as', PKG, 'cat', 'files/routes/sample-wairarapa.json', check=False))
 

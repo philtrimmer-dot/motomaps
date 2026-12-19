@@ -40,6 +40,9 @@ import nz.motomaps.app.nav.NavRoute
 
 private const val GLIDE_MS = 1000L
 
+/** Fractions of the map's height (top, bottom) and width (right). */
+data class Insets(val top: Double = 0.3, val right: Double = 0.0, val bottom: Double = 0.2)
+
 private fun routeFeatures(route: NavRoute): Pair<Feature, FeatureCollection> {
     val line = Feature.fromGeometry(LineString.fromLngLats(route.points.map { Point.fromLngLat(it.lng, it.lat) }))
     val stops = route.stops.mapIndexed { i, s ->
@@ -88,6 +91,8 @@ fun RideMap(
     route: NavRoute?, fix: Fix?, follow: Boolean, modifier: Modifier = Modifier, recenter: Int = 0,
     /** Where to show the rider: the matching point on the planned line while on route. */
     snap: LatLng? = null,
+    /** Share of the screen covered by panels on each side, kept clear when following. */
+    insets: Insets = Insets(),
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -152,9 +157,8 @@ fun RideMap(
             map.easeTo(
                 CameraOptions.Builder().center(target).zoom(16.0).pitch(35.0)
                     .bearing(heading ?: map.cameraState.bearing)
-                    // put the rider a little below the middle, clear of the panels at the bottom,
-                    // so you see more of the road ahead
-                    .padding(EdgeInsets(mapView.height * 0.32, 0.0, mapView.height * 0.22, 0.0))
+                    // keep the rider clear of the panels, below the middle so you see more road ahead
+                    .padding(EdgeInsets(mapView.height * insets.top, 0.0, mapView.height * insets.bottom, mapView.width * insets.right))
                     .build(),
                 MapAnimationOptions.mapAnimationOptions {
                     duration(if (glide) GLIDE_MS else 0)

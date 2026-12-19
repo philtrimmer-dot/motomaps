@@ -176,4 +176,33 @@ class NavTest {
         assertEquals(90.0, hdg[1], 2.0)   // heading east
         assertEquals(0.0, hdg[3], 2.0)    // heading north
     }
+
+    @Test fun infoBoxesNeverShowTheSameThing() {
+        for (a in InfoKind.entries) for (b in InfoKind.entries) if (a != b) {
+            assertNotEquals(b, RideInfo.cycle(a, b, +1))
+            assertNotEquals(b, RideInfo.cycle(a, b, -1))
+        }
+        // swiping through every option skips only the other box's
+        var k = InfoKind.NEXT_STOP_KM
+        val seen = HashSet<InfoKind>()
+        repeat(InfoKind.entries.size - 1) { seen.add(k); k = RideInfo.cycle(k, InfoKind.DAY_END_ARRIVAL, +1) }
+        assertEquals(InfoKind.entries.toSet() - InfoKind.DAY_END_ARRIVAL, seen)
+    }
+
+    @Test fun infoValues() {
+        val r = lRoute()  // 10 km, 600 s, overnight at 5 km ("Corner")
+        val nav = Navigator(r)
+        val s = nav.update(Fix(r.points[20].lat, r.points[20].lng))   // 2 km along
+        val zone = java.time.ZoneId.of("Pacific/Auckland")
+        val noon = java.time.ZonedDateTime.of(2026, 12, 20, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals("3.0 km", RideInfo.value(InfoKind.NEXT_STOP_KM, r, s, noon, zone).value)
+        assertEquals("to Corner", RideInfo.value(InfoKind.NEXT_STOP_KM, r, s, noon, zone).label)
+        assertEquals("3 min", RideInfo.value(InfoKind.NEXT_STOP_TIME, r, s, noon, zone).value)
+        // 3 km to tonight's stop at 60 s/km -> 12:03 pm
+        val day = RideInfo.value(InfoKind.DAY_END_ARRIVAL, r, s, noon, zone)
+        assertEquals("12:03 pm", day.value)
+        assertEquals("arrive Corner", day.label)
+        assertEquals("12:08 pm", RideInfo.value(InfoKind.FINISH_ARRIVAL, r, s, noon, zone).value)
+        assertEquals("8.0 km", RideInfo.value(InfoKind.FINISH_KM, r, s, noon, zone).value)
+    }
 }
