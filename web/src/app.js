@@ -358,7 +358,7 @@ $('mbShow').onclick=e=>{e.preventDefault();$('mbBox').hidden=false;$('mbShow').h
 showMbState();
 if(store.get('mm.mbkey',''))setTimeout(()=>useMapbox(store.get('mm.mbkey',''),store.get('mm.mbstyle','')),0);
 else if(window.MM_SHARED_MB&&window.MM_SHARED_MB.token){
-  $('mbBox').hidden=true;$('mbShow').hidden=false;
+  $('mbBox').hidden=true;$('mbShow').hidden=!IS_TEST;
   setTimeout(()=>useMapbox(window.MM_SHARED_MB.token,window.MM_SHARED_MB.style||''),0);
 }
 
