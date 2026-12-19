@@ -902,7 +902,7 @@ function stopPick(li){
   const w={lat:+p.lat,lng:+p.lon,name:p.display_name.split(',').slice(0,2).join(',')};
   if(wps.length<2||openE)wps.push(w);else wps.splice(wps.length-1,0,w); // new stops go just before your end point
   movedW=w;changed();map.setView([w.lat,w.lng],Math.max(map.getZoom(),10));stopClosed();
-  msg(wps.length>2?'Stop added before your end point. Use the arrows to move it.':'');
+  msg(wps.length>2?'Stop added before your end point. Drag it in the list to move it.':'');
 }
 $('addStop').addEventListener('click',e=>{
   if(e.target.closest('#bStop'))return stopOpen();
