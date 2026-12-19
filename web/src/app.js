@@ -775,7 +775,7 @@ async function route(){
   if(res.hwyKm>0.3&&!note)note=`This route still uses ${res.hwyKm.toFixed(1)} km of state highway where MotoMaps couldn't find a road around it. Drag the route off it to try another way.`;
   routeCoords=res.coords;routeLegs=res.shapes&&res.shapes.length===wps.length-1?res.shapes.map(sh=>decode(sh)):null;routeInfo={distance:res.distance,duration:res.duration};legDist=res.legs&&res.legs.length===wps.length-1?res.legs.map(l=>l.distance):null;fillKms();
   {const t=trips(),nm=$('tname').value.trim(),k=t.findIndex(x=>x.name===nm&&x.wps.length===wps.length&&x.wps.every((w,i)=>Math.abs(w.lat-wps[i].lat)<1e-6&&Math.abs(w.lng-wps[i].lng)<1e-6));
-   if(k>=0&&(!t[k].line||!t[k].time)){t[k].line=packLine(routeCoords);t[k].time=routeInfo.duration;t[k].dist=routeInfo.distance;store.set('mm.trips',t)}}
+   if(k>=0&&(!t[k].line||!t[k].time)){t[k].line=packLine(routeCoords);t[k].time=routeInfo.duration;t[k].dist=routeInfo.distance;saveTrips(t)}}
   casing.setLatLngs(routeCoords);line.setLatLngs(routeCoords);grab.setLatLngs(routeCoords);glRouteSync();renderStats();status('');msg(note);checkNzta();
 }
 
@@ -865,7 +865,10 @@ function fit(){if(routeCoords.length)map.fitBounds(L.latLngBounds(routeCoords),{
 
 // ---------- saved trips ----------
 function newId(){return 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
-function trips(){const t=store.get('mm.trips',[]);let ch=false;t.forEach(x=>{if(!x.id){x.id=newId();ch=true}});if(ch)store.set('mm.trips',t);return t}
+// Every change to the saved rides goes through saveTrips, so cloud sync can hook in at one place.
+const tripHooks=[];
+function saveTrips(t){store.set('mm.trips',t);for(const f of tripHooks){try{f(t)}catch(e){console.warn('ride sync hook failed',e)}}}
+function trips(){const t=store.get('mm.trips',[]);let ch=false;t.forEach(x=>{if(!x.id){x.id=newId();ch=true}});if(ch)saveTrips(t);return t}
 // ---------- document-style saving: the ride you're on keeps its identity until you start a new one ----------
 let curId=store.get('mm.curId',null),dirty=store.get('mm.dirty',false);
 function persistState(){store.set('mm.curId',curId);store.set('mm.dirty',dirty);updateSaveState()}
@@ -926,7 +929,7 @@ async function saveRide(asCopy,quiet){
     curId=newId();t=trips();
     const rec={id:curId,name:n,wps:wps.map(({lat,lng,name,night,fuel})=>({lat,lng,name,...(night?{night:true}:{}),...(fuel?{fuel:true}:{})})),mode,...(openS||openE?{open:[openS,openE]}:{}),dist:routeInfo?.distance||0,time:routeInfo?.duration||0,
       line:packLine(routeCoords),created:Date.now(),saved:Date.now()};
-    t.unshift(rec);store.set('mm.trips',t);$('tname').value=n;dirty=false;persistState();renderTrips();if(!$('rides').hidden)renderRides();
+    t.unshift(rec);saveTrips(t);$('tname').value=n;dirty=false;persistState();renderTrips();if(!$('rides').hidden)renderRides();
     msg(`Saved a copy as “${n}”. You're now editing the copy.`);return true}
   const ex=curId?t.findIndex(x=>x.id===curId):-1;
   if(ex<0){
@@ -941,7 +944,7 @@ async function saveRide(asCopy,quiet){
     line:packLine(routeCoords),created:k>=0?(t[k].created||t[k].saved):Date.now(),saved:Date.now(),
     ver:k>=0?(t[k].ver||0)+(dirty?1:0):0}; // count a new version only when something changed
   if(k>=0)t[k]=rec;else t.unshift(rec);
-  store.set('mm.trips',t);$('tname').value=name;dirty=false;persistState();renderTrips();if(!$('rides').hidden)renderRides();
+  saveTrips(t);$('tname').value=name;dirty=false;persistState();renderTrips();if(!$('rides').hidden)renderRides();
   msg(`Saved “${vName(rec)}”.`);return true;
 }
 // true = carry on, false = user cancelled
@@ -974,7 +977,7 @@ $('bSave').onclick=()=>saveRide();
 $('trips').addEventListener('click',e=>{
   const li=e.target.closest('li[data-i]');if(!li)return;const i=+li.dataset.i;const t=trips();
   const a=e.target.closest('[data-a]')?.dataset.a;
-  if(a==='del'){const [gone]=t.splice(i,1);store.set('mm.trips',t);if(gone.id===curId){curId=null;markDirty()}renderTrips();msg(`Deleted “${gone.name}”.`);return}
+  if(a==='del'){const [gone]=t.splice(i,1);saveTrips(t);if(gone.id===curId){curId=null;markDirty()}renderTrips();msg(`Deleted “${gone.name}”.`);return}
   const x=t[i];if(x.id===curId&&!dirty)return;guardUnsaved().then(ok=>{if(ok)loadRec(x)});
 });
 
@@ -1157,7 +1160,7 @@ $('rInfo').addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(
   }
   if(b.dataset.r==='del'){
     if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to delete';return}
-    const t=trips();const k=t.findIndex(r=>r.id===x.id);if(k>=0){t.splice(k,1);store.set('mm.trips',t)}if(x.id===curId){curId=null;dirty=true;persistState()}
+    const t=trips();const k=t.findIndex(r=>r.id===x.id);if(k>=0){t.splice(k,1);saveTrips(t)}if(x.id===curId){curId=null;dirty=true;persistState()}
     rSel=null;renderRides();renderTrips();$('rInfo').innerHTML=`<p class="hint">Deleted “${esc(x.name)}”.</p>`;rLine.setLatLngs([]);rCase.setLatLngs([]);
   }});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('rides').hidden)closeRides()});
