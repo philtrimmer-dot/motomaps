@@ -75,7 +75,26 @@ jobs:
         env:
           ONLINE_TESTS: '1'
           MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
-        run: ./gradlew --no-daemon testDebugUnitTest --tests '*OnlineRouteTest*' -i | grep -E "source=|Getting|Matching|PASSED|FAILED|match" || true; test -z "$(grep -l '<failure' app/build/test-results/testDebugUnitTest/*Online*.xml)"
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest --tests '*OnlineRouteTest*' || true
+          # Show what happened as notes on the check, readable without the full log.
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          bad = 0
+          files = glob.glob('app/build/test-results/testDebugUnitTest/*Online*.xml')
+          if not files:
+              print('::error::online tests did not run'); sys.exit(1)
+          for f in files:
+              root = ET.parse(f).getroot()
+              out = (root.findtext('system-out') or '').strip().replace('\n', ' | ')
+              if out: print('::notice::' + out[:900])
+              for tc in root.iter('testcase'):
+                  for fl in list(tc.iter('failure')) + list(tc.iter('error')):
+                      bad += 1
+                      msg = (fl.get('message') or '') + ' ' + (fl.text or '')[:600]
+                      print('::error::' + tc.get('name') + ': ' + msg.replace('\n', ' | ')[:900])
+          sys.exit(1 if bad else 0)
+          PY
 
   demo:
     # Runs the app on an emulator, rides the sample route with Simulate ride and
