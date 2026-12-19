@@ -495,6 +495,17 @@ function renderDays(){
 }
 // Running distance at each stop, counted from the start of the trip, to help plan fuel stops
 let legDist=null;
+// Backup for the running km when a route server doesn't report each leg: walk along the
+// route line and measure between the points closest to each stop, in order.
+function legsFromLine(c,w){
+  if(!c||c.length<2||w.length<2)return null;
+  const cum=[0];for(let i=1;i<c.length;i++)cum.push(cum[i-1]+havA(c[i-1],c[i]));
+  let from=0;const at=[0];
+  for(let k=1;k<w.length;k++){let best=from,bd=Infinity;const p=[w[k].lat,w[k].lng];
+    for(let i=from;i<c.length;i++){const d=havA(p,c[i]);if(d<bd){bd=d;best=i}}
+    at.push(k===w.length-1?c.length-1:best);from=best}
+  return at.slice(1).map((v,k)=>Math.max(0,cum[v]-cum[at[k]]));
+}
 function fillKms(){
   let run=0;
   document.querySelectorAll('#wps .wkm').forEach(el=>{const i=+el.dataset.i;
@@ -746,7 +757,8 @@ async function osrm(pts){
   const j=await (await fetch(`${OSRM}${c}?overview=full&geometries=geojson&steps=false`)).json();
   if(j.code!=='Ok')throw new Error(j.message||j.code);
   const r=j.routes[0];
-  return {coords:r.geometry.coordinates.map(c=>[c[1],c[0]]),distance:r.distance,duration:r.duration};
+  return {coords:r.geometry.coordinates.map(c=>[c[1],c[0]]),distance:r.distance,duration:r.duration,
+    legs:(r.legs||[]).map(l=>({distance:l.distance,duration:l.duration}))};
 }
 async function legsRoute(pts,m,size=2){
   // route in pieces, one after another, so long trips stay under the public server's limits
@@ -755,8 +767,9 @@ async function legsRoute(pts,m,size=2){
     const part=pts.slice(i,i+size);
     legs.push(await (size>2&&(m==='nohwy'||m==='twisty')?backRoads(part,m):valhalla(part,m)).catch(async e=>{if(size>2&&!(e instanceof TypeError)){const r=await legsRoute(part,m,2);fell=fell||r.fell;return r}fell=true;return osrm(part)}));
   }
-  let hwyKm=0;legs.forEach((l,i)=>{coords=coords.concat(i?l.coords.slice(1):l.coords);distance+=l.distance;duration+=l.duration;hwyKm+=l.hwyKm||0});
-  return {coords,distance,duration,fell,hwyKm};
+  let hwyKm=0;const legInfo=[];legs.forEach((l,i)=>{coords=coords.concat(i?l.coords.slice(1):l.coords);distance+=l.distance;duration+=l.duration;hwyKm+=l.hwyKm||0;
+    legInfo.push(...(l.legs&&l.legs.length?l.legs:[{distance:l.distance,duration:l.duration}]))});
+  return {coords,distance,duration,fell,hwyKm,legs:legInfo};
 }
 async function route(){
   const id=++reqId;
@@ -774,7 +787,7 @@ async function route(){
   if(id!==reqId)return;
   if(!res.fell&&wps.length>2){try{res=await smoothVias(res,wps,mode)}catch{}if(id!==reqId)return}
   if(res.hwyKm>0.3&&!note)note=`This route still uses ${res.hwyKm.toFixed(1)} km of state highway where MotoMaps couldn't find a road around it. Drag the route off it to try another way.`;
-  routeCoords=res.coords;routeLegs=res.shapes&&res.shapes.length===wps.length-1?res.shapes.map(sh=>decode(sh)):null;routeInfo={distance:res.distance,duration:res.duration};legDist=res.legs&&res.legs.length===wps.length-1?res.legs.map(l=>l.distance):null;fillKms();
+  routeCoords=res.coords;routeLegs=res.shapes&&res.shapes.length===wps.length-1?res.shapes.map(sh=>decode(sh)):null;routeInfo={distance:res.distance,duration:res.duration};legDist=res.legs&&res.legs.length===wps.length-1?res.legs.map(l=>l.distance):legsFromLine(res.coords,wps);fillKms();
   {const t=trips(),nm=$('tname').value.trim(),k=t.findIndex(x=>x.name===nm&&x.wps.length===wps.length&&x.wps.every((w,i)=>Math.abs(w.lat-wps[i].lat)<1e-6&&Math.abs(w.lng-wps[i].lng)<1e-6));
    if(k>=0&&(!t[k].line||!t[k].time)){t[k].line=packLine(routeCoords);t[k].time=routeInfo.duration;t[k].dist=routeInfo.distance;saveTrips(t)}}
   casing.setLatLngs(routeCoords);line.setLatLngs(routeCoords);grab.setLatLngs(routeCoords);glRouteSync();renderStats();status('');msg(note);checkNzta();
