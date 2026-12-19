@@ -205,4 +205,22 @@ class NavTest {
         assertEquals("12:08 pm", RideInfo.value(InfoKind.FINISH_ARRIVAL, r, s, noon, zone).value)
         assertEquals("8.0 km", RideInfo.value(InfoKind.FINISH_KM, r, s, noon, zone).value)
     }
+
+    @Test fun turnAngleComesFromTheRoad() {
+        val r = lRoute() // east, then a left turn to head north
+        assertEquals(-90.0, r.turnAngle(r.maneuvers[0]), 3.0)
+        val sign = nz.motomaps.app.ui.turnSign(r, r.maneuvers[0])
+        assertTrue(sign is nz.motomaps.app.ui.TurnSign.Arrow)
+        assertEquals(-90.0, (sign as nz.motomaps.app.ui.TurnSign.Arrow).angle, 3.0)
+        assertEquals(nz.motomaps.app.ui.TurnSign.Arrive, nz.motomaps.app.ui.turnSign(r, r.maneuvers[1]))
+    }
+
+    @Test fun roundaboutKeepsItsExitNumber() {
+        val r = lRoute().let { it.copy(maneuvers = listOf(Maneuver(48, 26, "Enter the roundabout", exitCount = 2), Maneuver(52, 27, "Exit"))) }
+        val a = nz.motomaps.app.ui.turnSign(r, r.maneuvers[0]) as nz.motomaps.app.ui.TurnSign.Roundabout
+        val b = nz.motomaps.app.ui.turnSign(r, r.maneuvers[1]) as nz.motomaps.app.ui.TurnSign.Roundabout
+        assertEquals(2, a.exit)
+        assertEquals(a, b)               // still shows the same roundabout once you're on it
+        assertEquals(-90.0, a.angle, 5.0) // leaves heading north: a left exit
+    }
 }

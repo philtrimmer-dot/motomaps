@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -47,7 +49,7 @@ private fun InfoBox(kind: InfoKind, other: InfoKind, value: InfoValue?, onChange
     var drag by remember { mutableFloatStateOf(0f) }
     Column(
         modifier
-            .background(panel, RoundedCornerShape(14.dp))
+            .background(panel, RoundedCornerShape(16.dp))
             .pointerInput(kind, other) {
                 detectHorizontalDragGestures(
                     onDragStart = { drag = 0f },
@@ -58,16 +60,21 @@ private fun InfoBox(kind: InfoKind, other: InfoKind, value: InfoValue?, onChange
                 ) { _, dx -> drag += dx }
             }
             .clickable { onChange(RideInfo.cycle(kind, other, +1)) }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.End,
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(value?.value ?: "–", color = Mm.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Text(
-            (value?.label ?: kind.label).uppercase(), color = Mm.mute, fontSize = 11.sp, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, letterSpacing = 0.5.sp,
+            value?.value ?: "–", color = Mm.ink, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center,
+            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 34.sp),
+            modifier = Modifier.fillMaxWidth().weight(1f).wrapContentHeight(Alignment.CenterVertically),
         )
-        Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(
+            (value?.label ?: kind.label).uppercase(), color = Mm.mute, maxLines = 1, textAlign = TextAlign.Center,
+            letterSpacing = 0.5.sp, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(Modifier.padding(top = 3.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             InfoKind.entries.filter { it != other }.forEach {
                 Box(Modifier.size(5.dp).background(if (it == kind) Mm.ink else Mm.line, CircleShape))
             }
@@ -75,7 +82,42 @@ private fun InfoBox(kind: InfoKind, other: InfoKind, value: InfoValue?, onChange
     }
 }
 
+/** The next turn: a big arrow and how far, centred and sized to fill the box. */
+@Composable
+private fun TurnBox(route: NavRoute, state: NavState?, modifier: Modifier) {
+    val off = state?.offRoute == true
+    val small = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 34.sp)
+    Column(
+        modifier.background(if (off) Color(0xF2B3261E) else panel, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        val (sign, rotate, words) = when {
+            state == null -> Triple(TurnSign.Arrow(0.0), 0f, "finding GPS")
+            state.finished -> Triple(TurnSign.Arrive, 0f, "finished")
+            off -> Triple(TurnSign.Arrow(0.0), ((state.bearingToLine ?: 0.0) - (state.fix?.bearing ?: 0.0)).toFloat(), "back to route")
+            !route.hasTurns -> Triple(TurnSign.Arrow(0.0), 0f, "follow the line")
+            else -> {
+                val t = turnSign(route, state.next)
+                val dist = if (state.distanceToNext < 50) "now" else Format.distance(state.distanceToNext)
+                // roundabouts say which exit, e.g. "Exit 2 · 400 m"
+                Triple(t, 0f, (t as? TurnSign.Roundabout)?.exit?.let { "Exit $it · $dist" } ?: dist)
+            }
+        }
+        TurnIcon(
+            sign, Modifier.fillMaxWidth().weight(1f).padding(vertical = 4.dp).rotate(rotate),
+            color = if (state == null) Color.White.copy(alpha = 0.4f) else Color.White,
+        )
+        Text(
+            words, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center, autoSize = small,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+        )
+    }
+}
+
 private fun prefs(context: Context) = context.getSharedPreferences("riding-screen", Context.MODE_PRIVATE)
+
+private val CONTROL_H = 52.dp
 
 @Composable
 fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boolean, onVoice: (Boolean) -> Unit, onEnd: () -> Unit) {
@@ -89,82 +131,44 @@ fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boole
     if (boxA == boxB) boxB = RideInfo.cycle(boxB, boxA, +1)
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
-
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val boxA_ = boxA
-    val boxB_ = boxB
 
     @Composable
-    fun Instruction(modifier: Modifier) {
-        val boxMod = modifier.background(panel, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp)
-        when {
-            state == null -> Row(boxMod, verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(12.dp))
-                Text("Finding GPS… go outside with a clear view of the sky.", color = Mm.ink, fontSize = 16.sp)
-            }
-            state.finished -> Text("You've reached the end of the ride.", boxMod, color = Mm.go, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            state.offRoute -> Column(modifier.background(Color(0xF2B3261E), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text("Off the planned route", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("The route is ${Format.distance(state.distanceToLine)} away", color = Color.White, fontSize = 15.sp)
-            }
-            !route.hasTurns -> Text("Follow the red line", boxMod, color = Mm.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            else -> Column(boxMod) {
-                Text(state.next?.text ?: "Continue to the finish", color = Mm.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                state.then?.let { Text("Then ${arrow(it)} ${it.street ?: it.text}", color = Mm.mute, fontSize = 14.sp, maxLines = 1) }
-            }
+    fun BoxA(m: Modifier) = InfoBox(boxA, boxB, state?.let { RideInfo.value(boxA, route, it, now) },
+        onChange = { boxA = it; prefs(context).edit().putString("a", it.name).apply() }, modifier = m)
+
+    @Composable
+    fun BoxB(m: Modifier) = InfoBox(boxB, boxA, state?.let { RideInfo.value(boxB, route, it, now) },
+        onChange = { boxB = it; prefs(context).edit().putString("b", it.name).apply() }, modifier = m)
+
+    /** End ride, re-centre and voice: one row, all the same height. */
+    @Composable
+    fun Controls(m: Modifier) {
+        var sure by remember { mutableStateOf(false) }
+        LaunchedEffect(sure) { if (sure) { delay(4000); sure = false } }
+        Row(m.height(CONTROL_H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.weight(2f).fillMaxHeight().background(Color(0xFFE5484D), RoundedCornerShape(16.dp))
+                    .clickable { if (sure) onEnd() else sure = true },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (sure) "Tap to end" else "End ride", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            Box(
+                Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).clickable { recenter++ },
+                contentAlignment = Alignment.Center,
+            ) { Text("◎", fontSize = 24.sp, color = Mm.ink) }
+            Box(
+                Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).clickable { onVoice(!voiceOn) },
+                contentAlignment = Alignment.Center,
+            ) { Text(if (voiceOn) "🔊" else "🔇", fontSize = 22.sp) }
         }
     }
 
+    /** Only shown in Simulate ride. */
     @Composable
-    fun TurnBox(modifier: Modifier) {
-        Column(
-            modifier.background(if (state?.offRoute == true) Color(0xF2B3261E) else panel, RoundedCornerShape(16.dp)).padding(14.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            when {
-                state == null -> Text("…", color = Mm.ink, fontSize = 40.sp)
-                state.offRoute -> {
-                    Text("↑", fontSize = 60.sp, color = Color.White, fontWeight = FontWeight.Bold, lineHeight = 62.sp, modifier = Modifier.rotate(
-                        ((state.bearingToLine ?: 0.0) - (state.fix?.bearing ?: 0.0)).toFloat()))
-                    Text("back to route", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                }
-                !route.hasTurns -> {
-                    Text("↑", fontSize = 60.sp, color = Mm.ink, fontWeight = FontWeight.Bold, lineHeight = 62.sp)
-                    Text("follow the line", color = Mm.ink, fontSize = 18.sp)
-                }
-                else -> {
-                    Text(arrow(state.next), fontSize = 60.sp, color = Mm.ink, fontWeight = FontWeight.Bold, lineHeight = 62.sp)
-                    Text(
-                        if (state.distanceToNext < 50) "now" else "in ${Format.distance(state.distanceToNext)}",
-                        color = Mm.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-        }
-    }
-
-    /** Next turn, big, with the two swipeable boxes beside it. */
-    @Composable
-    fun InfoPanel(modifier: Modifier) {
-        Row(modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TurnBox(Modifier.weight(1f).fillMaxHeight())
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                InfoBox(boxA_, boxB_, state?.let { RideInfo.value(boxA_, route, it, now) },
-                    onChange = { boxA = it; prefs(context).edit().putString("a", it.name).apply() },
-                    modifier = Modifier.fillMaxWidth())
-                InfoBox(boxB_, boxA_, state?.let { RideInfo.value(boxB_, route, it, now) },
-                    onChange = { boxB = it; prefs(context).edit().putString("b", it.name).apply() },
-                    modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
-
-    @Composable
-    fun SimBar(modifier: Modifier) {
+    fun SimBar(m: Modifier) {
         if (sim == null) return
         Row(
-            modifier.background(Color(0xEE123540), RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+            m.background(Color(0xEE123540), RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Simulated", color = Mm.stop, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
@@ -179,61 +183,39 @@ fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boole
         }
     }
 
-    @Composable
-    fun Buttons(modifier: Modifier) {
-        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            var sure by remember { mutableStateOf(false) }
-            LaunchedEffect(sure) { if (sure) { delay(4000); sure = false } }
-            Button(
-                onClick = { if (sure) onEnd() else sure = true },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE5484D)),
-            ) { Text(if (sure) "Tap to end" else "End ride") }
-            Spacer(Modifier.weight(1f))
-            SmallFloatingActionButton(onClick = { recenter++ }, containerColor = Mm.panel) { Text("◎", fontSize = 20.sp, color = Mm.ink) }
-            Spacer(Modifier.width(8.dp))
-            SmallFloatingActionButton(onClick = { onVoice(!voiceOn) }, containerColor = Mm.panel) {
-                Text(if (voiceOn) "🔊" else "🔇", fontSize = 18.sp)
-            }
-        }
-    }
-
     Box(Modifier.fillMaxSize().background(Mm.bg)) {
         RideMap(
             route, state?.fix, follow = true, modifier = Modifier.fillMaxSize(), recenter = recenter,
             snap = state?.takeIf { !it.offRoute && it.distanceToLine < 30 }?.snapped,
             // keep the rider clear of the panels and show more road ahead
-            insets = if (landscape) Insets(top = 0.20, right = 0.42, bottom = 0.35) else Insets(top = 0.42, right = 0.0, bottom = 0.08),
+            insets = if (landscape) Insets(top = 0.25, right = 0.36, bottom = 0.15) else Insets(top = 0.36, right = 0.0, bottom = 0.08),
+            ridden = state?.let { if (route.length > 0) it.progress / route.length else 0.0 },
         )
         if (landscape) {
-            // Turn and info on the right; ride controls bottom left, over the map
+            // One column on the right: the turn on top, the two boxes under it, then the controls
             Column(
-                Modifier.align(Alignment.TopEnd).fillMaxWidth(0.42f)
-                    .systemBarsPadding().padding(10.dp),
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.34f).systemBarsPadding().padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                InfoPanel(Modifier.fillMaxWidth())
-                Instruction(Modifier.fillMaxWidth())
+                TurnBox(route, state, Modifier.fillMaxWidth().weight(1.6f))
+                BoxA(Modifier.fillMaxWidth().weight(1f))
+                BoxB(Modifier.fillMaxWidth().weight(1f))
+                Controls(Modifier.fillMaxWidth())
             }
-            Column(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth(0.56f).systemBarsPadding().padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                SimBar(Modifier.fillMaxWidth())
-                Buttons(Modifier.fillMaxWidth())
-            }
+            SimBar(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.6f).systemBarsPadding().padding(10.dp))
         } else {
-            // Top: next turn and info boxes, with the instruction in words under them
+            // Top: the turn with the two boxes beside it, then the controls underneath
             Column(Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                InfoPanel(Modifier.fillMaxWidth())
-                Instruction(Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth().height(170.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TurnBox(route, state, Modifier.weight(1f).fillMaxHeight())
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BoxA(Modifier.fillMaxWidth().weight(1f))
+                        BoxB(Modifier.fillMaxWidth().weight(1f))
+                    }
+                }
+                Controls(Modifier.fillMaxWidth())
             }
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SimBar(Modifier.fillMaxWidth())
-                Buttons(Modifier.fillMaxWidth())
-            }
+            SimBar(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(10.dp))
         }
     }
 }

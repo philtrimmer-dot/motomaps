@@ -94,6 +94,7 @@ object Valhalla {
                         verbalPre = m["verbal_pre_transition_instruction"]?.jsonPrimitive?.contentOrNull,
                         verbalAlert = m["verbal_transition_alert_instruction"]?.jsonPrimitive?.contentOrNull,
                         street = m["street_names"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull,
+                        exitCount = m["roundabout_exit_count"]?.jsonPrimitive?.intOrNull,
                     )
                 )
             }

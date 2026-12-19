@@ -15,6 +15,8 @@ data class Maneuver(
     /** Spoken as an early warning, e.g. "Turn left onto Main Street." */
     val verbalAlert: String? = null,
     val street: String? = null,
+    /** For entering a roundabout: which exit to take. */
+    val exitCount: Int? = null,
 )
 
 /** A planned via point, attached to a point index on the route line. */
@@ -58,5 +60,34 @@ data class NavRoute(
     }
 
     val length: Double get() = if (cum.isEmpty()) 0.0 else cum.last()
+
+    /** The point [d] metres from the start. */
+    fun pointAt(d: Double): LatLng {
+        if (points.size < 2) return points.firstOrNull() ?: LatLng(0.0, 0.0)
+        val x = d.coerceIn(0.0, length)
+        var lo = 0
+        var hi = cum.size - 1
+        while (lo < hi) { val mid = (lo + hi + 1) / 2; if (cum[mid] <= x) lo = mid else hi = mid - 1 }
+        val i = lo.coerceAtMost(points.size - 2)
+        val seg = cum[i + 1] - cum[i]
+        return Geo.interpolate(points[i], points[i + 1], if (seg > 0) (x - cum[i]) / seg else 0.0)
+    }
+
+    /**
+     * How sharply the road turns at a maneuver, from the line itself: degrees,
+     * negative to the left, positive to the right. For a roundabout it is the
+     * direction you leave it compared with the direction you came in.
+     */
+    fun turnAngle(m: Maneuver): Double {
+        val i = m.index.coerceIn(0, points.size - 1)
+        val outIdx = if (m.type == 26) maneuvers.firstOrNull { it.index > m.index && it.type == 27 }?.index ?: i else i
+        val inA = pointAt(cum[i] - 30)
+        val inB = points[i]
+        val outA = points[outIdx.coerceIn(0, points.size - 1)]
+        val outB = pointAt(cum[outIdx.coerceIn(0, points.size - 1)] + 30)
+        if (inA == inB || outA == outB) return 0.0
+        val d = Geo.bearing(outA, outB) - Geo.bearing(inA, inB)
+        return ((d + 540) % 360) - 180
+    }
     val hasTurns: Boolean get() = maneuvers.isNotEmpty()
 }

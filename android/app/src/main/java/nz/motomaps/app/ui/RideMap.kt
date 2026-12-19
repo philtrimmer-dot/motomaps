@@ -23,6 +23,8 @@ import com.mapbox.maps.extension.style.expressions.generated.Expression
 import com.mapbox.maps.extension.style.layers.addLayer
 import com.mapbox.maps.extension.style.layers.generated.CircleLayer
 import com.mapbox.maps.extension.style.layers.generated.LineLayer
+import com.mapbox.maps.extension.style.layers.generated.SymbolLayer
+import com.mapbox.maps.extension.style.layers.getLayerAs
 import com.mapbox.maps.extension.style.layers.properties.generated.LineCap
 import com.mapbox.maps.extension.style.layers.properties.generated.LineJoin
 import com.mapbox.maps.extension.style.sources.addSource
@@ -51,20 +53,27 @@ private fun routeFeatures(route: NavRoute): Pair<Feature, FeatureCollection> {
             addStringProperty("kind", when {
                 i == 0 -> "start"; i == route.stops.size - 1 -> "end"; s.night -> "night"; s.fuel -> "fuel"; else -> "via"
             })
+            // the same labels as the website: S, 1, 2, 3 … E
+            addStringProperty("label", when (i) { 0 -> "S"; route.stops.size - 1 -> "E"; else -> "$i" })
         }
     }
     return line to FeatureCollection.fromFeatures(stops)
 }
 
-private fun addRoute(style: Style, route: NavRoute) {
+/** Planned line colours: red to preview a ride, blue while navigating (like the website's preview). */
+private const val PREVIEW_COLOUR = "#ff4d3d"
+private const val NAV_COLOUR = "#2f7bff"
+
+private fun addRoute(style: Style, route: NavRoute, navigating: Boolean) {
     val (line, stops) = routeFeatures(route)
-    style.addSource(GeoJsonSource.Builder("route").feature(line).build())
+    // lineMetrics lets the ridden part of the line be trimmed away as you go
+    style.addSource(GeoJsonSource.Builder("route").feature(line).lineMetrics(true).build())
     style.addSource(GeoJsonSource.Builder("stops").featureCollection(stops).build())
-    style.addLayer(LineLayer("route-casing", "route").lineColor("#ffffff").lineWidth(9.0).lineOpacity(0.9)
+    style.addLayer(LineLayer("route-casing", "route").lineColor("#ffffff").lineWidth(if (navigating) 12.0 else 9.0).lineOpacity(0.9)
         .lineJoin(LineJoin.ROUND).lineCap(LineCap.ROUND))
-    style.addLayer(LineLayer("route-line", "route").lineColor("#ff4d3d").lineWidth(5.0)
-        .lineJoin(LineJoin.ROUND).lineCap(LineCap.ROUND))
-    style.addLayer(CircleLayer("stops", "stops").circleRadius(7.0).circleStrokeColor("#ffffff").circleStrokeWidth(2.5)
+    style.addLayer(LineLayer("route-line", "route").lineColor(if (navigating) NAV_COLOUR else PREVIEW_COLOUR)
+        .lineWidth(if (navigating) 8.0 else 5.0).lineJoin(LineJoin.ROUND).lineCap(LineCap.ROUND))
+    style.addLayer(CircleLayer("stops", "stops").circleRadius(11.0).circleStrokeColor("#ffffff").circleStrokeWidth(2.5)
         .circleColor(Expression.match {
             get("kind")
             literal("start"); color(0xFF3DDC97.toInt())
@@ -73,12 +82,18 @@ private fun addRoute(style: Style, route: NavRoute) {
             literal("fuel"); color(0xFFFFB020.toInt())
             color(0xFF5AB8FF.toInt())
         }))
+    style.addLayer(SymbolLayer("stop-labels", "stops")
+        .textField(Expression.get("label"))
+        .textFont(listOf("DIN Pro Bold", "Arial Unicode MS Bold"))
+        .textSize(13.0).textColor("#0f2a33")
+        .textAllowOverlap(true).textIgnorePlacement(true))
 }
 
 private fun addRider(style: Style) {
     style.addSource(GeoJsonSource.Builder("me").build())
-    style.addLayer(CircleLayer("me-halo", "me").circleRadius(18.0).circleColor("#5ab8ff").circleOpacity(0.25))
-    style.addLayer(CircleLayer("me", "me").circleRadius(9.0).circleColor("#1e88ff").circleStrokeColor("#ffffff").circleStrokeWidth(3.0))
+    // white with a dark ring, so it stands out on the blue line
+    style.addLayer(CircleLayer("me-halo", "me").circleRadius(20.0).circleColor("#0f2a33").circleOpacity(0.25))
+    style.addLayer(CircleLayer("me", "me").circleRadius(10.0).circleColor("#ffffff").circleStrokeColor("#0f2a33").circleStrokeWidth(4.0))
 }
 
 /**
@@ -93,6 +108,8 @@ fun RideMap(
     snap: LatLng? = null,
     /** Share of the screen covered by panels on each side, kept clear when following. */
     insets: Insets = Insets(),
+    /** Share of the route already ridden (0..1); that part of the line is hidden. */
+    ridden: Double? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -123,7 +140,7 @@ fun RideMap(
         styleReady = false
         if (route == null) map.setCamera(CameraOptions.Builder().center(Point.fromLngLat(174.0, -41.0)).zoom(4.6).build())
         map.loadStyle(MapOffline.STYLE) { style ->
-            route?.let { addRoute(style, it) }
+            route?.let { addRoute(style, it, follow) }
             if (follow) addRider(style)
             if (route != null && !follow && route.points.size >= 2) {
                 val pad = 40.0 * density
@@ -145,6 +162,12 @@ fun RideMap(
     // camera moving at the same steady pace, so the dot stays put on screen.
     var shown by remember { mutableStateOf<Point?>(null) }
     var heading by remember { mutableStateOf<Double?>(null) }
+    var shownRidden by remember { mutableDoubleStateOf(0.0) }
+    fun trim(map: com.mapbox.maps.MapboxMap, f: Double) {
+        val v = listOf(0.0, f.coerceIn(0.0, 1.0))
+        map.style?.getLayerAs<LineLayer>("route-line")?.lineTrimOffset(v)
+        map.style?.getLayerAs<LineLayer>("route-casing")?.lineTrimOffset(v)
+    }
     LaunchedEffect(fix, styleReady) {
         if (!follow || !styleReady || fix == null) return@LaunchedEffect
         val map = mapView.mapboxMap
@@ -167,9 +190,13 @@ fun RideMap(
             )
         }
         val source = map.style?.getSourceAs<GeoJsonSource>("me")
+        val rFrom = shownRidden
+        val rTo = ridden ?: rFrom
         if (!glide) {
             shown = target
             source?.geometry(target)
+            shownRidden = rTo
+            trim(map, rTo)
             return@LaunchedEffect
         }
         val start = withFrameNanos { it }
@@ -182,6 +209,8 @@ fun RideMap(
             )
             shown = p
             source?.geometry(p)
+            shownRidden = rFrom + (rTo - rFrom) * t
+            trim(map, shownRidden)
             if (t >= 1.0) break
         }
     }
