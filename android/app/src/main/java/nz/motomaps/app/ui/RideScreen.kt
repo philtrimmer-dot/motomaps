@@ -77,8 +77,10 @@ fun RideScreen(
                 if (!mapSaved) Text("The map along this ride isn't saved yet. Tap Refresh directions on wifi, or the map may be blank without signal.", color = Mm.stop, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                 Row(Modifier.padding(top = 10.dp)) {
                     Button(onClick = onStart, colors = ButtonDefaults.buttonColors(containerColor = Mm.go, contentColor = Color.Black)) { Text("Start riding") }
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = onSimulate) { Text("Simulate ride") }
+                    if (nz.motomaps.app.BuildConfig.SIMULATE) {
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(onClick = onSimulate) { Text("Simulate ride") }
+                    }
                 }
                 TextButton(onClick = onPrepare) { Text("Refresh directions") }
             }

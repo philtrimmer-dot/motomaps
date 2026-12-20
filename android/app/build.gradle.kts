@@ -40,8 +40,11 @@ android {
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("test")
+            // Test builds only: Simulate ride (a pretend ride along the route)
+            buildConfigField("boolean", "SIMULATE", "true")
         }
         release {
+            buildConfigField("boolean", "SIMULATE", "false")
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("test")
         }
@@ -69,6 +72,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.activity:activity-compose:1.13.1")
+    // Firebase pulls in an old Fragment; the activity-result APIs need 1.3+
+    implementation("androidx.fragment:fragment-ktx:1.9.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")

@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
                             onBack = { screen = null; message = null },
                             onPrepare = { prepare(ride) },
                             onStart = { startRide(ride.id, false) },
-                            onSimulate = { startRide(ride.id, true) },
+                            onSimulate = { if (BuildConfig.SIMULATE) startRide(ride.id, true) },
                             onDelete = if (ride.from == "gpx") ({ mapOffline.removeRide(ride.id); store.delete(ride.id); screen = null }) else null,
                         )
                     }

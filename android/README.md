@@ -20,6 +20,7 @@ signal needed on the road.
   It never changes the plan on its own.
 - **Simulate ride:** a pretend bike rides the route, so you can try it all on a
   laptop. Speed it up 4× or 10×, or tap Leave route to see the off-route warning.
+  Test builds only: the finished (release) app has no Simulate ride button.
 
 Coming next: recording what you ride (speed, elevation, time) into Completed
 rides, Skip this waypoint, and rerouting without signal.

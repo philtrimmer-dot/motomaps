@@ -71,7 +71,7 @@ class NavService : Service(), LocationListener {
         val id = intent?.getStringExtra(EXTRA_RIDE)
         val route = id?.let { RideStore(this).route(it) }
         if (route == null) { stopSelf(); return START_NOT_STICKY }
-        val simulate = intent.getBooleanExtra(EXTRA_SIMULATE, false)
+        val simulate = BuildConfig.SIMULATE && intent.getBooleanExtra(EXTRA_SIMULATE, false)
         if (!simulate) startForegroundNote(route.rideName)
         navigator = Navigator(route)
         spoken.clear()
