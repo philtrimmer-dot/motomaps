@@ -78,7 +78,9 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
     private val reached = LinkedHashSet<Int>()
     private val startFrom = startFrom
     private var joined = false
-    private var lastNight: Int? = null   // stop position of the overnight stop reached last
+    private var lastNight: Int? = null
+    private var lastPos: LatLng? = null
+    private var lastOnLine = false   // stop position of the overnight stop reached last
 
     companion object {
         const val ON_ROUTE_M = 40.0
@@ -176,6 +178,27 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
         }
         markReached(p, onLine = false, tolerance = tolerance)
 
+        // A gap between fixes (fast riding, a tunnel, lost signal) can carry you through a
+        // waypoint between two fixes. If you were on the line and the jump along the line
+        // matches the distance you actually moved, you rode through it; a shortcut that
+        // skips a detour is much shorter in a straight line, so it doesn't count.
+        val prev = lastPos
+        if (prev != null && lastOnLine && seg >= 0 && !offRoute) {
+            val ahead = nearest(p, seg, segAt(progress + LOOK_AHEAD_M))
+            if (ahead != null && ahead.dist <= tolerance) {
+                val along = ahead.along(cum) - progress
+                val moved = Geo.distance(prev, p)
+                if (along > 0 && along <= 2000 && moved >= 0.8 * along) {
+                    while (true) {
+                        val t = target() ?: break
+                        if (t == 0 || stopAt(t) > progress + along) break
+                        reached += t
+                        if (t < route.stops.size - 1 && route.stops[t].night) lastNight = t
+                    }
+                }
+            }
+        }
+
         // You can't be further along than the next waypoint you haven't reached.
         val t0 = target()
         val gate = if (t0 == null || t0 == 0) (if (t0 == 0) 0.0 else route.length) else stopAt(t0) + 30
@@ -208,6 +231,8 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
             offCount++
             if (offCount >= OFF_FIXES || seg < 0) offRoute = true
         }
+        lastPos = p
+        lastOnLine = onLine
         if (onLine) {
             markReached(p, onLine = true, tolerance = tolerance)
             maxProgress = maxOf(maxProgress, progress)

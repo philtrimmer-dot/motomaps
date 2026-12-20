@@ -218,7 +218,7 @@ fun NavScreen(
         ) { Text(label, color = if (dark) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
 
         when {
-            ending -> Bar("End the ride here?") {
+            ending -> Bar("End ride?") {
                 Act("Save", Mm.go, dark = true) { ending = false; onEnd(true) }
                 Act("Don't save", Color(0xFFE5484D)) { ending = false; onEnd(false) }
                 Act("Keep riding", Mm.line) { ending = false }

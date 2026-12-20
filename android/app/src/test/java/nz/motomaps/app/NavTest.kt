@@ -329,4 +329,15 @@ class NavTest {
         assertEquals(listOf(null, "right", "right"), l[0].second.map { it.use })
         assertEquals(listOf("straight", "right"), l[0].second[1].dirs)
     }
+
+    @Test fun aGapInGpsThroughAWaypointStillCountsIt() {
+        val r = lRoute()
+        val nav = Navigator(r)
+        for (i in 0..40 step 2) nav.update(at(r, i))
+        // next fix 1.2 km on, just round the corner (Corner waypoint at 5 km)
+        val s = nav.update(at(r, 52))
+        assertFalse(s.offRoute)
+        assertTrue(1 in s.reached)
+        assertEquals(5200.0, s.progress, 20.0)
+    }
 }
