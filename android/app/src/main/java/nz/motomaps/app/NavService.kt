@@ -207,12 +207,15 @@ class NavService : Service(), LocationListener {
         if (track.size % 30 == 0) completed?.saveLive(track)
     }
 
-    private fun saveDay(day: Int?, from: Int): CompletedRide? {
+    private fun saveDay(day: Int?, from: Int, partial: Boolean = false): CompletedRide? {
         val r = _route.value ?: return null
         val part = track.subList(from.coerceAtMost(track.size), track.size).toList()
         if (part.size < 2) return null
         val multi = r.stops.drop(1).dropLast(1).any { it.night }
-        val c = CompletedRide.from(part, r.rideId, if (multi) day else null,
+        // A ride ended part way is kept as what you rode, without ticking off the plan
+        // (or its day), so you can still ride the rest of it.
+        val c = if (partial) CompletedRide.from(part, null, null, "${r.rideName}${if (multi && day != null) ", day $day" else ""} (part)")
+        else CompletedRide.from(part, r.rideId, if (multi) day else null,
             if (multi && day != null) "${r.rideName}, day $day" else r.rideName)
         completed?.save(c, part)
         Sync.push(this)
@@ -237,8 +240,10 @@ class NavService : Service(), LocationListener {
         if (save && r != null) {
             val s = _state.value
             val day = s?.day ?: startDay
-            saveDay(day, dayStart)
-            completed?.setDaysDone(r.rideId, 0)
+            val done = s?.finished == true
+            saveDay(day, dayStart, partial = !done)
+            // the whole ride is done: next time it starts from day 1 again
+            if (done) completed?.setDaysDone(r.rideId, 0)
         }
         completed?.clearLive()
     }
