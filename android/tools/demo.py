@@ -36,9 +36,20 @@ def find(text):
     return None
 
 
+def dismiss_anr():
+    """The emulator's own launcher sometimes stops responding; press Wait so it doesn't cover the app."""
+    if find("isn't responding"):
+        w = find('Wait')
+        if w:
+            adb('shell', 'input', 'tap', str(w[0]), str(w[1]))
+            print('dismissed a not-responding dialog', flush=True)
+            time.sleep(1)
+
+
 def wait_for(text, timeout=60):
     end = time.time() + timeout
     while time.time() < end:
+        dismiss_anr()
         p = find(text)
         if p:
             return p
@@ -72,6 +83,7 @@ for perm in ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIO
     adb('shell', 'pm', 'grant', PKG, 'android.permission.' + perm, check=False)
 adb('shell', 'monkey', '-p', PKG, '-c', 'android.intent.category.LAUNCHER', '1')
 time.sleep(8)
+dismiss_anr()
 shot('1-rides')
 
 rec = record('demo-1-getting-ready', 170)
