@@ -38,7 +38,7 @@ def find(text):
 
 def dismiss_anr():
     """The emulator's own launcher sometimes stops responding; press Wait so it doesn't cover the app."""
-    if find("isn't responding"):
+    if find("responding"):
         w = find('Wait')
         if w:
             adb('shell', 'input', 'tap', str(w[0]), str(w[1]))
@@ -79,6 +79,9 @@ def pull(name):
 
 ok = True
 adb('logcat', '-c', check=False)
+# don't let the emulator's own launcher pop up "isn't responding" over the app
+adb('shell', 'settings', 'put', 'secure', 'anr_show_background', '0', check=False)
+adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1', check=False)
 for perm in ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'POST_NOTIFICATIONS']:
     adb('shell', 'pm', 'grant', PKG, 'android.permission.' + perm, check=False)
 adb('shell', 'monkey', '-p', PKG, '-c', 'android.intent.category.LAUNCHER', '1')
@@ -184,6 +187,7 @@ with open(f'{OUT}/route.json', 'w') as f:
 
 with open(f'{OUT}/logcat.txt', 'w') as f:
     f.write(adb('logcat', '-d', '-v', 'time', check=False))
-crash = 'FATAL EXCEPTION' in open(f'{OUT}/logcat.txt').read()
+# only our app's crashes count (uiautomator itself sometimes falls over)
+crash = bool(re.search(r'FATAL EXCEPTION[^\n]*\n[^\n]*Process: ' + re.escape(PKG), open(f'{OUT}/logcat.txt').read()))
 print('steps ok:', bool(ok), 'crash:', crash, flush=True)
 open(f'{OUT}/result.txt', 'w').write(f'steps ok: {bool(ok)}\ncrash: {crash}\n')
