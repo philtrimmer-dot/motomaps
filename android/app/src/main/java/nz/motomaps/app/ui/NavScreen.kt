@@ -65,12 +65,12 @@ private fun InfoBox(kind: InfoKind, other: InfoKind, value: InfoValue?, onChange
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            value?.value ?: "–", color = Mm.ink, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center,
+            value?.value ?: "–", color = Mm.ink, fontWeight = FontWeight.ExtraBold, maxLines = 1, textAlign = TextAlign.Center,
             autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 34.sp),
             modifier = Modifier.fillMaxWidth().weight(1f).wrapContentHeight(Alignment.CenterVertically),
         )
         Text(
-            (value?.label ?: kind.label).uppercase(), color = Mm.mute, maxLines = 1, textAlign = TextAlign.Center,
+            (value?.label ?: kind.label).uppercase(), color = Mm.ink.copy(alpha = 0.8f), fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center,
             letterSpacing = 0.5.sp, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp),
             modifier = Modifier.fillMaxWidth(),
         )
