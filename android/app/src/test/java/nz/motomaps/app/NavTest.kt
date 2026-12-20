@@ -340,4 +340,13 @@ class NavTest {
         assertTrue(1 in s.reached)
         assertEquals(5200.0, s.progress, 20.0)
     }
+
+    @Test fun passingRightByAWaypointBetweenFixesCountsIt() {
+        val r = lRoute()
+        val nav = Navigator(r)
+        for (i in 0..49) nav.update(at(r, i))
+        // one fix 100 m before the corner, the next 300 m after it: the straight line between them cuts the corner
+        val s = nav.update(at(r, 53))
+        assertTrue(1 in s.reached)
+    }
 }

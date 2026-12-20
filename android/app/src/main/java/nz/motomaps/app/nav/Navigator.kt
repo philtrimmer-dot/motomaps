@@ -150,9 +150,14 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
         while (true) {
             val t = target() ?: return
             val stop = route.stops[t]
-            val close = Geo.distance(p, pts[stop.index.coerceIn(0, pts.size - 1)]) <= REACH_M + (tolerance - OFF_ROUTE_M)
+            val sp = pts[stop.index.coerceIn(0, pts.size - 1)]
+            val reach = REACH_M + (tolerance - OFF_ROUTE_M)
+            val close = Geo.distance(p, sp) <= reach
             val through = onLine && t > 0 && progress >= stopAt(t) - 15
-            if (!close && !through) return
+            // between two fixes (fast, or a gap in GPS) you went right past it
+            val prev = lastPos
+            val passed = prev != null && Geo.distance(prev, p) <= 2000 && Geo.projectOnSegment(sp, prev, p).second <= reach + 40
+            if (!close && !through && !passed) return
             reached += t
             if (t > 0 && t < route.stops.size - 1 && stop.night) lastNight = t
         }
