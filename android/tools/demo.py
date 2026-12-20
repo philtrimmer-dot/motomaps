@@ -153,6 +153,13 @@ else:
 tap('Rejoin route', 10)
 time.sleep(8)
 shot('14-after-skip')
+# we raced past more than one waypoint: skip each until we're heading for the overnight stop
+for _ in range(4):
+    if find('Martinborough') or not find('Skip waypoint'):
+        break
+    p = find('Skip waypoint')
+    adb('shell', 'input', 'tap', str(p[0]), str(p[1])); time.sleep(0.8)
+    adb('shell', 'input', 'tap', str(p[0]), str(p[1])); time.sleep(4)
 tap('50×', 10)
 if wait_for('End day', 150):
     tap('1×', 10)
