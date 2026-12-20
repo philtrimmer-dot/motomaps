@@ -52,6 +52,8 @@ class MainActivity : ComponentActivity() {
         store = RideStore(this)
         mapOffline = MapOffline(this)
         account = runCatching { Cloud.userEmail(this) }.getOrNull()
+        // Test builds only: lets the emulator demo show the signed-in home screen
+        if (BuildConfig.SIMULATE) intent?.getStringExtra("demo_account")?.let { account = it }
         handleIntent(intent)
 
         setContent {

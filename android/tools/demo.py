@@ -117,6 +117,12 @@ shot('10-landscape')
 adb('shell', 'settings', 'put', 'system', 'user_rotation', '0', check=False)
 time.sleep(4)
 
+# Home screen as it looks signed in (test builds accept a pretend account)
+adb('shell', 'am', 'force-stop', PKG, check=False)
+adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity', '--es', 'demo_account', 'rider@example.com', check=False)
+time.sleep(6)
+shot('11-home-signed-in')
+
 with open(f'{OUT}/route.json', 'w') as f:
     f.write(adb('shell', 'run-as', PKG, 'cat', 'files/routes/sample-wairarapa.json', check=False))
 
