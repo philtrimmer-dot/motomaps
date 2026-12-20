@@ -9,6 +9,9 @@ import nz.motomaps.app.nav.Polyline
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Talks to the real route server, so it only runs when ONLINE_TESTS=1
@@ -66,5 +69,35 @@ class OnlineRouteTest {
         assertEquals("valhalla", r.source)
         assertTrue("match ${r.match}", r.match >= RouteBuilder.ALONG_MATCH)
         assertTrue(r.maneuvers.isNotEmpty())
+    }
+
+    /** How much lane information the route server has for NZ roads (OSRM-style answer). */
+    @Test fun laneInfoAvailable() {
+        online()
+        val trips = listOf(
+            "Wellington CBD to Petone" to listOf(Waypoint(-41.2790, 174.7790), Waypoint(-41.2260, 174.8800)),
+            "Auckland CBD to Takapuna" to listOf(Waypoint(-36.8485, 174.7633), Waypoint(-36.7880, 174.7720)),
+            "Christchurch to airport" to listOf(Waypoint(-43.5321, 172.6362), Waypoint(-43.4890, 172.5370)),
+        )
+        for ((name, wps) in trips) {
+            Thread.sleep(1500)
+            val body = Valhalla.request(wps, "fast").let {
+                val o = kotlinx.serialization.json.Json.parseToJsonElement(it).jsonObject.toMutableMap()
+                o["format"] = kotlinx.serialization.json.JsonPrimitive("osrm")
+                o["banner_instructions"] = kotlinx.serialization.json.JsonPrimitive(true)
+                kotlinx.serialization.json.JsonObject(o).toString()
+            }
+            val text = runCatching { Valhalla.post(body) }.getOrElse { println("$name: ${it.message}"); continue }
+            val root = kotlinx.serialization.json.Json.parseToJsonElement(text).jsonObject
+            val steps = root["routes"]!!.jsonArray[0].jsonObject["legs"]!!.jsonArray[0].jsonObject["steps"]!!.jsonArray
+            var withLanes = 0; var turns = 0; var example = ""
+            for (st in steps) {
+                val m = st.jsonObject["maneuver"]!!.jsonObject
+                if (m["type"]?.jsonPrimitive?.content in setOf("turn", "fork", "off ramp", "end of road", "merge", "on ramp")) turns++
+                val lanes = st.jsonObject["intersections"]?.jsonArray?.mapNotNull { it.jsonObject["lanes"] }.orEmpty()
+                if (lanes.isNotEmpty()) { withLanes++; if (example.isEmpty()) example = lanes.first().toString().take(300) }
+            }
+            println("$name: ${steps.size} steps, $turns turns, $withLanes with lane info. e.g. $example")
+        }
     }
 }

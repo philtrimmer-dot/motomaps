@@ -84,8 +84,8 @@ private fun InfoBox(kind: InfoKind, other: InfoKind, value: InfoValue?, onChange
 
 /** The next turn: a big arrow and how far, centred and sized to fill the box. */
 @Composable
-private fun TurnBox(route: NavRoute, state: NavState?, modifier: Modifier) {
-    val off = state?.offRoute == true
+private fun TurnBox(route: NavRoute, state: NavState?, detour: NavRoute?, modifier: Modifier) {
+    val off = state?.offRoute == true && !state.viaDetour
     val small = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 26.sp)
     Column(
         modifier.background(if (off) Color(0xF2B3261E) else panel, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -95,7 +95,18 @@ private fun TurnBox(route: NavRoute, state: NavState?, modifier: Modifier) {
         val (sign, rotate, words) = when {
             state == null -> Triple(TurnSign.Arrow(0.0), 0f, "finding GPS")
             state.finished -> Triple(TurnSign.Arrive, 0f, "finished")
-            off -> Triple(TurnSign.Arrow(0.0), ((state.bearingToLine ?: 0.0) - (state.fix?.bearing ?: 0.0)).toFloat(), "back to route")
+            off -> {
+                // no directions (no signal): point straight at the waypoint you still need to reach
+                val name = state.target?.let { if (it == 0) "the start" else route.stops.getOrNull(it)?.name }
+                val brg = state.bearingToTarget ?: state.bearingToLine ?: 0.0
+                Triple(TurnSign.Arrow(0.0), (brg - (state.fix?.bearing ?: 0.0)).toFloat(),
+                    if (state.wrongWay) "turn around" else name?.let { "${Format.distance(state.distanceToTarget)} to $it" } ?: "back to route")
+            }
+            state.viaDetour && detour != null -> {
+                val t = turnSign(detour, state.next)
+                val dist = if (state.distanceToNext < 50) "now" else Format.distance(state.distanceToNext)
+                Triple(t, 0f, (t as? TurnSign.Roundabout)?.exit?.let { "Exit $it · $dist" } ?: dist)
+            }
             !route.hasTurns -> Triple(TurnSign.Arrow(0.0), 0f, "follow the line")
             else -> {
                 val t = turnSign(route, state.next)
@@ -120,7 +131,14 @@ private fun prefs(context: Context) = context.getSharedPreferences("riding-scree
 private val CONTROL_H = 52.dp
 
 @Composable
-fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boolean, onVoice: (Boolean) -> Unit, onEnd: () -> Unit) {
+fun NavScreen(
+    route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boolean, detour: NavRoute?,
+    onVoice: (Boolean) -> Unit,
+    onSkip: () -> Unit,
+    onEndDay: () -> Unit,
+    /** Ends the ride; true saves it to Completed rides. */
+    onEnd: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     var recenter by remember { mutableIntStateOf(0) }
     var simSpeed by remember(sim) { mutableDoubleStateOf(1.0) }
@@ -141,17 +159,22 @@ fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boole
     fun BoxB(m: Modifier) = InfoBox(boxB, boxA, state?.let { RideInfo.value(boxB, route, it, now) },
         onChange = { boxB = it; prefs(context).edit().putString("b", it.name).apply() }, modifier = m)
 
+    var ending by remember { mutableStateOf(false) }
+    val finished = state?.finished == true
+
     /** End ride, re-centre and voice: one row, all the same height. */
     @Composable
     fun Controls(m: Modifier) {
-        var sure by remember { mutableStateOf(false) }
-        LaunchedEffect(sure) { if (sure) { delay(4000); sure = false } }
         Row(m.height(CONTROL_H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
-                Modifier.weight(2f).fillMaxHeight().background(Color(0xFFE5484D), RoundedCornerShape(16.dp))
-                    .clickable { if (sure) onEnd() else sure = true },
+                Modifier.weight(2f).fillMaxHeight()
+                    .background(if (finished) Mm.go else Color(0xFFE5484D), RoundedCornerShape(16.dp))
+                    // at the finish it saves straight away; part way it asks first
+                    .clickable { if (finished) onEnd(true) else ending = !ending },
                 contentAlignment = Alignment.Center,
-            ) { Text(if (sure) "Tap to end" else "End ride", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            ) {
+                Text("End ride", color = if (finished) Color.Black else Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
             Box(
                 Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).clickable { recenter++ },
                 contentAlignment = Alignment.Center,
@@ -160,6 +183,51 @@ fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boole
                 Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).clickable { onVoice(!voiceOn) },
                 contentAlignment = Alignment.Center,
             ) { Text(if (voiceOn) "🔊" else "🔇", fontSize = 22.sp) }
+        }
+    }
+
+    /**
+     * A slim bar under the controls, never over the middle of the map: skip a missed
+     * waypoint, end the day at an overnight stop, or how to end a ride part way.
+     */
+    @Composable
+    fun ActionBar(m: Modifier) {
+        val s = state ?: return
+        val skippable = s.offRoute && s.target != null && s.target!! in 1 until route.stops.size - 1
+        val name = s.target?.let { route.stops.getOrNull(it)?.name } ?: ""
+        @Composable
+        fun Bar(text: String, content: @Composable RowScope.() -> Unit) = Row(
+            m.background(panel, RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text, color = Mm.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, modifier = Modifier.weight(1f))
+            content()
+        }
+        @Composable
+        fun RowScope.Act(label: String, colour: Color, dark: Boolean = false, onClick: () -> Unit) = Box(
+            Modifier.padding(start = 6.dp).height(44.dp).background(colour, RoundedCornerShape(12.dp)).clickable(onClick = onClick)
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(label, color = if (dark) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+
+        when {
+            ending -> Bar("End the ride here?") {
+                Act("Save", Mm.go, dark = true) { ending = false; onEnd(true) }
+                Act("Don't save", Color(0xFFE5484D)) { ending = false; onEnd(false) }
+                Act("Keep riding", Mm.line) { ending = false }
+            }
+            s.dayEnded != null && !finished -> Bar("Tonight's stop reached") {
+                Act("End day ${s.dayEnded}", Mm.go, dark = true) { onEndDay() }
+            }
+            skippable -> {
+                var sure by remember(s.target) { mutableStateOf(false) }
+                LaunchedEffect(sure) { if (sure) { delay(4000); sure = false } }
+                Bar(if (sure) "Skip $name?" else "Heading to $name") {
+                    Act(if (sure) "Yes, skip" else "Skip waypoint", if (sure) Mm.stop else Mm.line, dark = sure) {
+                        if (sure) { sure = false; onSkip() } else sure = true
+                    }
+                }
+            }
         }
     }
 
@@ -172,7 +240,7 @@ fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boole
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Simulated", color = Mm.stop, fontSize = 13.sp, maxLines = 1, modifier = Modifier.weight(1f))
-            for (x in listOf(1.0, 4.0, 10.0)) {
+            for (x in listOf(1.0, 4.0, 10.0, 50.0)) {
                 TextButton(onClick = { simSpeed = x; sim.speedUp = x }, contentPadding = PaddingValues(horizontal = 6.dp)) {
                     Text("${x.toInt()}×", color = if (simSpeed == x) Mm.accent else Mm.mute, fontWeight = FontWeight.Bold)
                 }
@@ -187,6 +255,8 @@ fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boole
         RideMap(
             route, state?.fix, follow = true, modifier = Modifier.fillMaxSize(), recenter = recenter,
             snap = state?.takeIf { !it.offRoute && it.distanceToLine < 30 }?.snapped,
+            reached = state?.reached ?: emptySet(),
+            detour = detour,
             // keep the rider clear of the panels and show more road ahead
             insets = if (landscape) Insets(top = 0.25, right = 0.36, bottom = 0.15) else Insets(top = 0.36, right = 0.0, bottom = 0.08),
             ridden = state?.let { if (route.length > 0) it.progress / route.length else 0.0 },
@@ -197,23 +267,25 @@ fun NavScreen(route: NavRoute, state: NavState?, sim: Simulator?, voiceOn: Boole
                 Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.34f).systemBarsPadding().padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TurnBox(route, state, Modifier.fillMaxWidth().weight(1.6f))
+                TurnBox(route, state, detour, Modifier.fillMaxWidth().weight(1.6f))
                 BoxA(Modifier.fillMaxWidth().weight(1f))
                 BoxB(Modifier.fillMaxWidth().weight(1f))
                 Controls(Modifier.fillMaxWidth())
+                ActionBar(Modifier.fillMaxWidth())
             }
             SimBar(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.6f).systemBarsPadding().padding(10.dp))
         } else {
             // Top: the turn with the two boxes beside it, then the controls underneath
             Column(Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth().height(170.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TurnBox(route, state, Modifier.weight(1f).fillMaxHeight())
+                    TurnBox(route, state, detour, Modifier.weight(1f).fillMaxHeight())
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         BoxA(Modifier.fillMaxWidth().weight(1f))
                         BoxB(Modifier.fillMaxWidth().weight(1f))
                     }
                 }
                 Controls(Modifier.fillMaxWidth())
+                ActionBar(Modifier.fillMaxWidth())
             }
             SimBar(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(10.dp))
         }

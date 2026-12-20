@@ -17,6 +17,7 @@ import nz.motomaps.app.Format
 import nz.motomaps.app.data.Ride
 import nz.motomaps.app.data.RouteBuilder
 import nz.motomaps.app.nav.NavRoute
+import nz.motomaps.app.nav.StartFrom
 import java.text.DateFormat
 import java.util.Date
 
@@ -27,10 +28,13 @@ fun RideScreen(
     busy: String?,
     message: String?,
     mapSaved: Boolean,
+    /** Days of this ride already completed. */
+    daysDone: Int,
     onBack: () -> Unit,
     onPrepare: () -> Unit,
-    onStart: () -> Unit,
-    onSimulate: () -> Unit,
+    onStart: (StartFrom) -> Unit,
+    onSimulate: (StartFrom) -> Unit,
+    onStartOver: () -> Unit,
     onDelete: (() -> Unit)?,
 ) {
     val preview = remember(ride, route) {
@@ -75,30 +79,57 @@ fun RideScreen(
                 Text(note, color = if (route.hasTurns) Mm.go else Mm.stop, fontSize = 14.sp)
                 Text("Saved " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(route.builtAt)), color = Mm.mute, fontSize = 13.sp)
                 if (!mapSaved) Text("The map along this ride isn't saved yet. Tap Refresh directions on wifi, or the map may be blank without signal.", color = Mm.stop, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                Row(Modifier.padding(top = 10.dp)) {
-                    Button(onClick = onStart, colors = ButtonDefaults.buttonColors(containerColor = Mm.go, contentColor = Color.Black)) { Text("Start riding") }
-                    if (nz.motomaps.app.BuildConfig.SIMULATE) {
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = onSimulate) { Text("Simulate ride") }
+                val day = (daysDone + 1).coerceAtMost(ride.days)
+                val dayStart = if (daysDone > 0) ride.wps.filterIndexed { i, w -> i > 0 && i < ride.wps.size - 1 && w.night }
+                    .getOrNull(daysDone - 1)?.name ?: "tonight's stop" else null
+                var choosing by remember { mutableStateOf(false) }
+                Spacer(Modifier.height(10.dp))
+                if (!choosing) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { choosing = true }, colors = ButtonDefaults.buttonColors(containerColor = Mm.go, contentColor = Color.Black)) {
+                            Text(if (daysDone > 0) "Start day $day" else "Start riding", fontWeight = FontWeight.Bold)
+                        }
+                        if (nz.motomaps.app.BuildConfig.SIMULATE) {
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedButton(onClick = { onSimulate(if (daysDone > 0) StartFrom.Day(day) else StartFrom.Start) }) { Text("Simulate ride") }
+                        }
                     }
+                } else {
+                    Text("Where are you starting from?", color = Mm.ink, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Button(
+                        onClick = { choosing = false; onStart(if (daysDone > 0) StartFrom.Day(day) else StartFrom.Start) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Mm.go, contentColor = Color.Black),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (dayStart != null) "From $dayStart" else "From the start (${ride.wps.firstOrNull()?.name ?: "Start"})") }
+                    Spacer(Modifier.height(6.dp))
+                    Button(onClick = { choosing = false; onStart(StartFrom.Here) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("From where I am now")
+                    }
+                    Text("From where I am joins the route at the closest point and heads to the next waypoint, without sending you back to the start.",
+                        color = Mm.mute, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                    TextButton(onClick = { choosing = false }) { Text("Cancel", color = Mm.mute) }
                 }
+                if (daysDone > 0) TextButton(onClick = onStartOver) { Text("Start over from day 1", color = Mm.mute) }
                 TextButton(onClick = onPrepare) { Text("Refresh directions") }
             }
-            Spacer(Modifier.height(16.dp))
-            Text("Route", fontWeight = FontWeight.Bold, color = Mm.ink)
-            var day = 1
-            ride.wps.forEachIndexed { i, w ->
-                val last = i == ride.wps.size - 1
-                val colour = when { i == 0 -> Mm.go; last -> Color(0xFFE5484D); w.night -> Mm.night; w.fuel -> Mm.stop; else -> Color(0xFF5AB8FF) }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-                    Box(Modifier.size(12.dp).background(colour, CircleShape))
-                    Spacer(Modifier.width(10.dp))
-                    Text(w.name ?: "Point ${i + 1}", color = Mm.ink, modifier = Modifier.weight(1f))
-                    if (w.fuel) Text("⛽", modifier = Modifier.padding(start = 4.dp))
-                    if (w.night && !last && i > 0) Text("☾ end of day $day", color = Mm.night, fontSize = 13.sp)
-                }
-                if (w.night && !last && i > 0) day++
-            }
+            // A short summary instead of every waypoint
+            val mids = ride.wps.drop(1).dropLast(1)
+            val nights = mids.filter { it.night }.mapNotNull { it.name }
+            val fuel = mids.count { it.fuel }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "${ride.wps.firstOrNull()?.name ?: "Start"} to ${ride.wps.lastOrNull()?.name ?: "Finish"}",
+                color = Mm.ink, fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                listOfNotNull(
+                    "${ride.wps.size} waypoints",
+                    nights.takeIf { it.isNotEmpty() }?.let { "overnight at " + it.joinToString(", ") },
+                    fuel.takeIf { it > 0 }?.let { "$it fuel stop" + if (it > 1) "s" else "" },
+                ).joinToString(" · "),
+                color = Mm.mute, fontSize = 14.sp,
+            )
             onDelete?.let {
                 Spacer(Modifier.height(16.dp))
                 var sure by remember { mutableStateOf(false) }

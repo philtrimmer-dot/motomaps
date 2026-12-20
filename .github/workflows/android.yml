@@ -46,14 +46,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk MotoMaps-test.apk
+          # read by the app's "New version available" prompt
+          printf '{"versionCode":%s,"versionName":"0.1.%s","apk":"https://github.com/%s/releases/download/android-test/MotoMaps-test.apk"}' \
+            "${{ github.run_number }}" "${{ github.run_number }}" "$GITHUB_REPOSITORY" > version.json
           notes="MotoMaps for Android, test build 0.1.${{ github.run_number }} from ${GITHUB_REF_NAME} (${GITHUB_SHA::7}), $(date -u '+%d %b %Y %H:%M') UTC.
 
           Download MotoMaps-test.apk below and open it on the phone (or drag it onto the Android Studio emulator)."
           if gh release view android-test >/dev/null 2>&1; then
-            gh release upload android-test MotoMaps-test.apk --clobber
+            gh release upload android-test MotoMaps-test.apk version.json --clobber
             gh release edit android-test --notes "$notes" --prerelease
           else
-            gh release create android-test MotoMaps-test.apk --prerelease --target "$GITHUB_SHA" \
+            gh release create android-test MotoMaps-test.apk version.json --prerelease --target "$GITHUB_SHA" \
               --title "MotoMaps Android (test build)" --notes "$notes"
           fi
 

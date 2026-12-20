@@ -42,9 +42,12 @@ android {
             signingConfig = signingConfigs.getByName("test")
             // Test builds only: Simulate ride (a pretend ride along the route)
             buildConfigField("boolean", "SIMULATE", "true")
+            // where "New version available" looks: the test release
+            buildConfigField("String", "UPDATE_TAG", "\"android-test\"")
         }
         release {
             buildConfigField("boolean", "SIMULATE", "false")
+            buildConfigField("String", "UPDATE_TAG", "\"android-live\"")
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("test")
         }

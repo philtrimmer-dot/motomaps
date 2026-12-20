@@ -14,7 +14,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nz.motomaps.app.Format
+import nz.motomaps.app.data.CompletedRide
 import nz.motomaps.app.data.Ride
+import nz.motomaps.app.nav.LatLng
+import nz.motomaps.app.nav.Polyline
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 fun Card(content: @Composable ColumnScope.() -> Unit) {
@@ -29,6 +36,8 @@ fun Card(content: @Composable ColumnScope.() -> Unit) {
 fun RidesScreen(
     rides: List<Ride>,
     readyIds: Set<String>,
+    daysDone: Map<String, Int>,
+    completed: List<CompletedRide>,
     account: String?,
     busy: String?,
     message: String?,
@@ -39,6 +48,7 @@ fun RidesScreen(
     onOpen: (Ride) -> Unit,
     onSample: () -> Unit,
 ) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize().background(Mm.bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp)) {
         item {
             Text("MotoMaps", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Mm.ink, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
@@ -70,28 +80,76 @@ fun RidesScreen(
                 }
             }
         }
-        if (rides.isEmpty()) item {
-            Text("No rides yet. Plan one on the website and save it, then tap Get latest rides.", color = Mm.mute, modifier = Modifier.padding(top = 16.dp))
+        item {
+            TabRow(selectedTabIndex = tab, containerColor = Mm.bg, contentColor = Mm.ink, modifier = Modifier.padding(vertical = 6.dp)) {
+                Tab(tab == 0, onClick = { tab = 0 }, text = { Text("Planned (${rides.size})") })
+                Tab(tab == 1, onClick = { tab = 1 }, text = { Text("Completed (${completed.size})") })
+            }
         }
-        if (rides.none { it.id == "sample-wairarapa" }) item {
-            TextButton(onClick = onSample) { Text("Add a sample ride to try the app") }
-        }
-        items(rides, key = { it.id }) { r ->
-            Column(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    .background(Mm.panel, RoundedCornerShape(12.dp)).clickable { onOpen(r) }.padding(14.dp)
-            ) {
-                Text(r.name, fontWeight = FontWeight.SemiBold, color = Mm.ink, fontSize = 17.sp)
-                val bits = buildList {
-                    if (r.dist > 0) add(Format.distance(r.dist))
-                    if (r.days > 1) add("${r.days} days")
-                    add("${r.wps.size} points")
-                    if (r.from == "gpx") add("GPX")
-                }
-                Text(bits.joinToString(" · "), color = Mm.mute, fontSize = 14.sp)
-                if (r.id in readyIds) Text("Ready to ride offline", color = Mm.go, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+        if (tab == 0) {
+            if (rides.isEmpty()) item {
+                Text("No rides yet. Plan one on the website and save it, then tap Get latest rides.", color = Mm.mute, modifier = Modifier.padding(top = 16.dp))
+            }
+            if (rides.none { it.id == "sample-wairarapa" }) item {
+                TextButton(onClick = onSample) { Text("Add a sample ride to try the app") }
+            }
+            items(rides, key = { it.id }) { r ->
+                RideCard(
+                    key = r.id, line = r.referenceLine(), colour = "ff4d3d", title = r.name,
+                    bits = buildList {
+                        if (r.dist > 0) add(Format.distance(r.dist))
+                        if (r.days > 1) add("${r.days} days")
+                        if (r.from == "gpx") add("GPX")
+                    },
+                    status = when {
+                        (daysDone[r.id] ?: 0) > 0 -> "Day ${(daysDone[r.id] ?: 0)} of ${r.days} done" to Mm.night
+                        r.id in readyIds -> "Ready to ride offline" to Mm.go
+                        else -> null
+                    },
+                    onClick = { onOpen(r) },
+                )
+            }
+        } else {
+            if (completed.isEmpty()) item {
+                Text("No completed rides yet. When you reach the end of a ride, tap End ride to save it here.", color = Mm.mute, modifier = Modifier.padding(top = 16.dp))
+            }
+            items(completed, key = { it.id }) { c ->
+                val line = remember(c.line) { Polyline.decode(c.line, 5) }
+                RideCard(
+                    key = "done-" + c.id, line = line, colour = "2f7bff", title = c.name,
+                    bits = buildList {
+                        add(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(c.date)))
+                        add(Format.distance(c.dist))
+                        c.stats.moving?.let { add(Format.duration(it) + " riding") }
+                    },
+                    status = if (account != null && !c.synced) "Not saved to your account yet" to Mm.mute else null,
+                    onClick = null,
+                )
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun RideCard(
+    key: String,
+    line: List<LatLng>,
+    colour: String,
+    title: String,
+    bits: List<String>,
+    status: Pair<String, androidx.compose.ui.graphics.Color>?,
+    onClick: (() -> Unit)?,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(12.dp))
+            .background(Mm.panel).let { if (onClick != null) it.clickable { onClick() } else it }
+    ) {
+        MapPreview(key, line, colour, Modifier.fillMaxWidth().aspectRatio(640f / 240f))
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold, color = Mm.ink, fontSize = 17.sp)
+            if (bits.isNotEmpty()) Text(bits.joinToString(" · "), color = Mm.mute, fontSize = 14.sp)
+            status?.let { (t, c) -> Text(t, color = c, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
+        }
     }
 }

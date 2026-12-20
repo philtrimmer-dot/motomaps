@@ -70,4 +70,41 @@ object Cloud {
             Ride.fromWebJson(text)?.let { r -> r.copy(id = r.id.ifEmpty { d.id }, from = "cloud") }
         }.filter { it.wps.size >= 2 }
     }
+
+    private fun ridden(context: Context) = auth(context).currentUser?.let { u ->
+        FirebaseFirestore.getInstance(init(context)).collection("users").document(u.uid).collection("ridden")
+    }
+
+    fun signedIn(context: Context) = auth(context).currentUser != null
+
+    /**
+     * Saves completed rides to users/{uid}/ridden/{id}, with the ride as JSON in
+     * the field "json", the same way the website keeps planned rides.
+     * Returns the ids that were saved.
+     */
+    suspend fun uploadCompleted(context: Context, rides: List<CompletedRide>): List<String> {
+        val col = ridden(context) ?: return emptyList()
+        val done = ArrayList<String>()
+        for (r in rides) {
+            val text = Ride.json.encodeToString(CompletedRide.serializer(), r).let { t ->
+                // "synced" is only for the phone
+                Ride.json.parseToJsonElement(t).let { e ->
+                    kotlinx.serialization.json.JsonObject(e.jsonObjectOrEmpty().filterKeys { it != "synced" }).toString()
+                }
+            }
+            col.document(r.id).set(mapOf("json" to text, "saved" to System.currentTimeMillis())).await()
+            done += r.id
+        }
+        return done
+    }
+
+    suspend fun fetchCompleted(context: Context): List<CompletedRide> {
+        val col = ridden(context) ?: return emptyList()
+        return col.get().await().documents.mapNotNull { d ->
+            d.getString("json")?.let { runCatching { Ride.json.decodeFromString(CompletedRide.serializer(), it) }.getOrNull() }
+        }
+    }
+
+    private fun kotlinx.serialization.json.JsonElement.jsonObjectOrEmpty() =
+        (this as? kotlinx.serialization.json.JsonObject) ?: kotlinx.serialization.json.JsonObject(emptyMap())
 }

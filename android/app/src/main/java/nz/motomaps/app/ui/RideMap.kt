@@ -45,9 +45,11 @@ private const val GLIDE_MS = 1000L
 /** Fractions of the map's height (top, bottom) and width (right). */
 data class Insets(val top: Double = 0.3, val right: Double = 0.0, val bottom: Double = 0.2)
 
-private fun routeFeatures(route: NavRoute): Pair<Feature, FeatureCollection> {
+private fun routeFeatures(route: NavRoute, reached: Set<Int> = emptySet()): Pair<Feature, FeatureCollection> {
     val line = Feature.fromGeometry(LineString.fromLngLats(route.points.map { Point.fromLngLat(it.lng, it.lat) }))
-    val stops = route.stops.mapIndexed { i, s ->
+    val stops = route.stops.mapIndexedNotNull { i, s ->
+        // waypoints you've reached (or skipped) disappear; the finish stays until the end
+        if (i in reached && i < route.stops.size - 1) return@mapIndexedNotNull null
         val p = route.points[s.index.coerceIn(0, route.points.size - 1)]
         Feature.fromGeometry(Point.fromLngLat(p.lng, p.lat)).apply {
             addStringProperty("kind", when {
@@ -73,6 +75,12 @@ private fun addRoute(style: Style, route: NavRoute, navigating: Boolean) {
         .lineJoin(LineJoin.ROUND).lineCap(LineCap.ROUND))
     style.addLayer(LineLayer("route-line", "route").lineColor(if (navigating) NAV_COLOUR else PREVIEW_COLOUR)
         .lineWidth(if (navigating) 8.0 else 5.0).lineJoin(LineJoin.ROUND).lineCap(LineCap.ROUND))
+    if (navigating) {
+        // directions back to a missed waypoint, when there's signal to get them
+        style.addSource(GeoJsonSource.Builder("detour").build())
+        style.addLayer(LineLayer("detour-casing", "detour").lineColor("#ffffff").lineWidth(11.0).lineJoin(LineJoin.ROUND).lineCap(LineCap.ROUND))
+        style.addLayer(LineLayer("detour-line", "detour").lineColor("#9b5cff").lineWidth(7.0).lineJoin(LineJoin.ROUND).lineCap(LineCap.ROUND))
+    }
     style.addLayer(CircleLayer("stops", "stops").circleRadius(11.0).circleStrokeColor("#ffffff").circleStrokeWidth(2.5)
         .circleColor(Expression.match {
             get("kind")
@@ -110,6 +118,10 @@ fun RideMap(
     insets: Insets = Insets(),
     /** Share of the route already ridden (0..1); that part of the line is hidden. */
     ridden: Double? = null,
+    /** Waypoints reached or skipped, hidden from the map. */
+    reached: Set<Int> = emptySet(),
+    /** Directions back to a missed waypoint, drawn in purple. */
+    detour: NavRoute? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -216,6 +228,18 @@ fun RideMap(
     }
 
     LaunchedEffect(recenter) { if (recenter > 0) following = true }
+
+    LaunchedEffect(reached, styleReady) {
+        if (!styleReady || route == null) return@LaunchedEffect
+        mapView.mapboxMap.style?.getSourceAs<GeoJsonSource>("stops")?.featureCollection(routeFeatures(route, reached).second)
+    }
+    LaunchedEffect(detour, styleReady) {
+        if (!styleReady || !follow) return@LaunchedEffect
+        val src = mapView.mapboxMap.style?.getSourceAs<GeoJsonSource>("detour") ?: return@LaunchedEffect
+        src.featureCollection(FeatureCollection.fromFeatures(listOfNotNull(detour?.let { d ->
+            Feature.fromGeometry(LineString.fromLngLats(d.points.map { Point.fromLngLat(it.lng, it.lat) }))
+        })))
+    }
 
     AndroidView(factory = { mapView }, modifier = modifier)
 }

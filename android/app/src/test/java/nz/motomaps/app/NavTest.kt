@@ -43,7 +43,7 @@ class NavTest {
 
     @Test fun followsTheLineAndGivesNextTurn() {
         val r = lRoute()
-        val nav = Navigator(r)
+        val nav = Navigator(r, StartFrom.Here)
         // 2 km along, 10 m to the side
         val p = Geo.interpolate(r.points[20], r.points[20], 0.0)
         val s = nav.update(Fix(p.lat + 10.0 / 111_320, p.lng, speed = 25.0))
@@ -68,7 +68,7 @@ class NavTest {
 
     @Test fun warnsWhenOffRouteAfterAFewFixesAndRecovers() {
         val r = lRoute()
-        val nav = Navigator(r)
+        val nav = Navigator(r, StartFrom.Here)
         nav.update(Fix(r.points[10].lat, r.points[10].lng))
         val off = 300.0 / 111_320
         var s = nav.update(Fix(r.points[12].lat - off, r.points[12].lng))
@@ -191,7 +191,7 @@ class NavTest {
 
     @Test fun infoValues() {
         val r = lRoute()  // 10 km, 600 s, overnight at 5 km ("Corner")
-        val nav = Navigator(r)
+        val nav = Navigator(r, StartFrom.Here)
         val s = nav.update(Fix(r.points[20].lat, r.points[20].lng))   // 2 km along
         val zone = java.time.ZoneId.of("Pacific/Auckland")
         val noon = java.time.ZonedDateTime.of(2026, 12, 20, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
@@ -222,5 +222,96 @@ class NavTest {
         assertEquals(2, a.exit)
         assertEquals(a, b)               // still shows the same roundabout once you're on it
         assertEquals(-90.0, a.angle, 5.0) // leaves heading north: a left exit
+    }
+
+    private fun at(r: NavRoute, i: Int, northM: Double = 0.0) =
+        Fix(r.points[i].lat + northM / 111_320, r.points[i].lng)
+
+    @Test fun waypointsDisappearOnceReached() {
+        val r = lRoute()
+        val nav = Navigator(r)
+        var s = nav.update(at(r, 0))
+        assertEquals(setOf(0), s.reached)
+        assertEquals(1, s.target)
+        for (i in 0..55 step 5) s = nav.update(at(r, i))
+        assertEquals(setOf(0, 1), s.reached)
+        assertEquals(2, s.target)
+    }
+
+    @Test fun neverSkipsAWaypointByItself() {
+        val r = lRoute()
+        val nav = Navigator(r)
+        for (i in 0..40 step 5) nav.update(at(r, i))
+        // Cut the corner: jump onto the second leg, 2 km past the waypoint, and keep going.
+        var s = nav.update(at(r, 70))
+        for (i in 71..75) s = nav.update(at(r, i))
+        assertTrue("past an unreached waypoint counts as off route", s.offRoute)
+        assertEquals(1, s.target)
+        assertEquals("Corner", s.nextStop?.name)
+        assertTrue(s.progress < 5100)
+        assertEquals(2500.0, s.distanceToTarget, 30.0)
+        assertEquals(180.0, s.bearingToTarget!!, 2.0)   // the corner is due south of us
+    }
+
+    @Test fun skippingAWaypointOnlyWhenAsked() {
+        val r = lRoute()
+        val nav = Navigator(r)
+        for (i in 0..40 step 5) nav.update(at(r, i))
+        nav.update(at(r, 70))
+        assertTrue(nav.skip())
+        var s = nav.update(at(r, 71))
+        s = nav.update(at(r, 72))
+        assertFalse(s.offRoute)
+        assertEquals(7200.0, s.progress, 20.0)
+        assertEquals(2, s.target)
+        assertFalse("the finish can't be skipped", nav.skip())
+    }
+
+    @Test fun goingBackTheWayYouCameIsWrongWay() {
+        val r = lRoute()
+        val nav = Navigator(r)
+        for (i in 0..30) nav.update(at(r, i))
+        var s = nav.update(at(r, 29))
+        assertFalse(s.wrongWay)
+        for (i in 28 downTo 25) s = nav.update(at(r, i))
+        assertTrue(s.wrongWay)
+        assertTrue(s.offRoute)
+        for (i in 26..32) s = nav.update(at(r, i))
+        assertFalse(s.offRoute)
+    }
+
+    @Test fun startFromTheStartPointsYouThereFirst() {
+        val r = lRoute()
+        val s = Navigator(r).update(at(r, 20, northM = 500.0))
+        assertTrue(s.offRoute)
+        assertEquals(0, s.target)
+    }
+
+    @Test fun startFromHereJoinsTheRouteWhereYouAre() {
+        val r = lRoute()
+        val nav = Navigator(r, StartFrom.Here)
+        var s = nav.update(at(r, 20, northM = 15.0))
+        assertFalse(s.offRoute)
+        assertEquals(2000.0, s.progress, 20.0)
+        assertEquals(1, s.target)
+        assertEquals(setOf(0), s.reached)
+    }
+
+    @Test fun overnightStopEndsTheDayAndDayTwoStartsThere() {
+        val r = lRoute()
+        val nav = Navigator(r)
+        var s = nav.update(at(r, 0))
+        assertNull(s.dayEnded)
+        for (i in 0..52) s = nav.update(at(r, i))
+        assertEquals(1, s.dayEnded)
+        for (i in 53..85) s = nav.update(at(r, i))
+        assertNull("the End day button goes once you're well past", s.dayEnded)
+
+        val day2 = Navigator(r, StartFrom.Day(2))
+        s = day2.update(at(r, 50))
+        assertFalse(s.offRoute)
+        assertEquals(2, s.day)
+        assertEquals(2, s.target)
+        assertEquals(setOf(0, 1), s.reached)
     }
 }

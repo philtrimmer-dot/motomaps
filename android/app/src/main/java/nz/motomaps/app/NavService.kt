@@ -18,7 +18,15 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import nz.motomaps.app.data.CompletedRide
+import nz.motomaps.app.data.CompletedStore
 import nz.motomaps.app.data.RideStore
+import nz.motomaps.app.data.Sync
+import nz.motomaps.app.data.TrackPoint
+import nz.motomaps.app.data.Valhalla
+import nz.motomaps.app.data.Waypoint
 import nz.motomaps.app.nav.*
 import java.util.Locale
 
@@ -32,6 +40,8 @@ class NavService : Service(), LocationListener {
         private const val NOTE_ID = 1
         const val EXTRA_RIDE = "ride"
         const val EXTRA_SIMULATE = "simulate"
+        const val EXTRA_FROM = "from"          // "start", "here" or "day"
+        const val EXTRA_DAY = "day"
 
         private val _state = MutableStateFlow<NavState?>(null)
         val state: StateFlow<NavState?> = _state
@@ -43,13 +53,34 @@ class NavService : Service(), LocationListener {
         private val _sim = MutableStateFlow<Simulator?>(null)
         val simulator: StateFlow<Simulator?> = _sim
 
+        /** Directions back to a missed waypoint, worked out when there's signal. */
+        private val _detour = MutableStateFlow<NavRoute?>(null)
+        val detour: StateFlow<NavRoute?> = _detour
+
+        /** The running service, so the riding screen can skip a waypoint or end the day. */
+        private var current: NavService? = null
+
+        /** Skips the next waypoint. Only ever called when the rider taps Skip. */
+        fun skipWaypoint() { current?.skip() }
+
+        /** Saves the day just ridden to Completed rides. Returns the day number saved. */
+        fun endDay(): Int? = current?.finishDay()
+
+        /** Ends the ride, saving what was ridden to Completed rides when [save] is true. */
+        fun endRide(context: Context, save: Boolean) {
+            current?.finishRide(save)
+            stop(context)
+        }
+
         /**
          * A real ride runs as a foreground service with GPS, so it keeps going with the
          * screen off. A simulated ride needs no GPS or location permission, so it runs
          * as a plain service while the app is open.
          */
-        fun start(context: Context, rideId: String, simulate: Boolean = false) {
+        fun start(context: Context, rideId: String, simulate: Boolean = false, from: StartFrom = StartFrom.Start) {
             val i = Intent(context, NavService::class.java).putExtra(EXTRA_RIDE, rideId).putExtra(EXTRA_SIMULATE, simulate)
+                .putExtra(EXTRA_FROM, when (from) { StartFrom.Start -> "start"; StartFrom.Here -> "here"; is StartFrom.Day -> "day" })
+                .putExtra(EXTRA_DAY, (from as? StartFrom.Day)?.day ?: 1)
             if (simulate) context.startService(i) else context.startForegroundService(i)
         }
 
@@ -73,7 +104,18 @@ class NavService : Service(), LocationListener {
         if (route == null) { stopSelf(); return START_NOT_STICKY }
         val simulate = BuildConfig.SIMULATE && intent.getBooleanExtra(EXTRA_SIMULATE, false)
         if (!simulate) startForegroundNote(route.rideName)
-        navigator = Navigator(route)
+        val from = when (intent.getStringExtra(EXTRA_FROM)) {
+            "here" -> StartFrom.Here
+            "day" -> StartFrom.Day(intent.getIntExtra(EXTRA_DAY, 1))
+            else -> StartFrom.Start
+        }
+        current = this
+        navigator = Navigator(route, from)
+        startDay = (from as? StartFrom.Day)?.day ?: 1
+        track.clear()
+        dayStart = 0
+        clearDetour()
+        completed = CompletedStore.get(this)
         spoken.clear()
         _route.value = route
         _state.value = null
@@ -81,7 +123,7 @@ class NavService : Service(), LocationListener {
             ttsReady = ok == TextToSpeech.SUCCESS
             if (ttsReady) tts?.language = Locale.forLanguageTag("en-NZ").takeIf { tts?.isLanguageAvailable(it)!! >= 0 } ?: Locale.UK
         }
-        if (simulate) startSimulation(route) else startGps()
+        if (simulate) startSimulation(route, from) else startGps()
         return START_NOT_STICKY
     }
 
@@ -106,9 +148,11 @@ class NavService : Service(), LocationListener {
     private val handler = android.os.Handler(Looper.getMainLooper())
     private var simTick: Runnable? = null
 
-    private fun startSimulation(route: NavRoute) {
+    private fun startSimulation(route: NavRoute, from: StartFrom) {
         lm?.removeUpdates(this)
         val sim = Simulator(route)
+        if (from is StartFrom.Day) sim.jumpTo(route.cum[route.stops[route.stops.indices.filter { it > 0 && route.stops[it].night }
+            .getOrElse(from.day - 2) { 0 }].index.coerceIn(0, route.cum.size - 1)])
         _sim.value = sim
         simTick?.let { handler.removeCallbacks(it) }
         val tick = object : Runnable {
@@ -147,9 +191,124 @@ class NavService : Service(), LocationListener {
         ))
     }
 
+    // ---- recording ----
+    private val track = ArrayList<TrackPoint>()
+    /** Index in [track] where the current day started. */
+    private var dayStart = 0
+    private var startDay = 1
+    private var completed: CompletedStore? = null
+
+    private fun record(fix: Fix) {
+        val t = TrackPoint(fix.lat, fix.lng, fix.altitude, if (fix.time > 0) fix.time else System.currentTimeMillis())
+        val last = track.lastOrNull()
+        // skip standing still and GPS noise: keep a point every 5 m
+        if (last != null && Geo.distance(LatLng(last.lat, last.lng), LatLng(t.lat, t.lng)) < 5) return
+        track += t
+        if (track.size % 30 == 0) completed?.saveLive(track)
+    }
+
+    private fun saveDay(day: Int?, from: Int): CompletedRide? {
+        val r = _route.value ?: return null
+        val part = track.subList(from.coerceAtMost(track.size), track.size).toList()
+        if (part.size < 2) return null
+        val multi = r.stops.drop(1).dropLast(1).any { it.night }
+        val c = CompletedRide.from(part, r.rideId, if (multi) day else null,
+            if (multi && day != null) "${r.rideName}, day $day" else r.rideName)
+        completed?.save(c, part)
+        Sync.push(this)
+        return c
+    }
+
+    private var lastDayEnded: Int? = null
+
+    fun finishDay(): Int? {
+        val s = _state.value ?: return null
+        val day = s.dayEnded ?: return null
+        if (lastDayEnded == day) return day
+        saveDay(day, dayStart)
+        lastDayEnded = day
+        dayStart = track.size
+        completed?.setDaysDone(_route.value?.rideId ?: return day, day)
+        return day
+    }
+
+    fun finishRide(save: Boolean) {
+        val r = _route.value
+        if (save && r != null) {
+            val s = _state.value
+            val day = s?.day ?: startDay
+            saveDay(day, dayStart)
+            completed?.setDaysDone(r.rideId, 0)
+        }
+        completed?.clearLive()
+    }
+
+    fun skip() {
+        navigator?.skip()
+        clearDetour()
+        lastDetourTry = 0
+    }
+
+    // ---- directions back to a missed waypoint ----
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    private var detourNav: Navigator? = null
+    private var detourTarget: Int? = null
+    private var detourBusy = false
+    private var lastDetourTry = 0L
+
+    private fun clearDetour() {
+        detourNav = null
+        detourTarget = null
+        _detour.value = null
+    }
+
+    private fun askForDetour(fix: Fix, target: Int, route: NavRoute) {
+        val now = System.currentTimeMillis()
+        if (detourBusy || now - lastDetourTry < 20_000) return
+        lastDetourTry = now
+        detourBusy = true
+        val stop = route.stops[target]
+        val to = route.points[stop.index.coerceIn(0, route.points.size - 1)]
+        val mode = route.mode?.takeIf { it in setOf("fast", "short", "nohwy", "twisty") } ?: "fast"
+        scope.launch {
+            val d = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val text = Valhalla.post(Valhalla.request(listOf(Waypoint(fix.lat, fix.lng), Waypoint(to.lat, to.lng)), mode))
+                    val t = Valhalla.parseTrip(text)
+                    NavRoute(
+                        rideId = route.rideId + "-detour", rideName = stop.name,
+                        shape = Polyline.encode(t.points, 6), maneuvers = t.maneuvers,
+                        stops = listOf(Stop(0, "Here"), Stop(t.points.size - 1, stop.name, night = stop.night, fuel = stop.fuel)),
+                        distance = t.length, duration = t.time, builtAt = System.currentTimeMillis(), source = "valhalla",
+                    )
+                }
+            }.getOrNull()
+            detourBusy = false
+            val s = _state.value
+            if (d != null && s != null && s.offRoute && s.target == target) {
+                detourNav = Navigator(d, StartFrom.Here)
+                detourTarget = target
+                _detour.value = d
+            }
+        }
+    }
+
     private fun handle(fix: Fix) {
         val nav = navigator ?: return
-        val s = nav.update(fix)
+        val route = _route.value ?: return
+        record(fix)
+        var s = nav.update(fix)
+        if (!s.offRoute || s.finished || s.target == null || s.target != detourTarget) {
+            if (detourNav != null && (!s.offRoute || s.target != detourTarget)) clearDetour()
+        }
+        if (s.offRoute && s.target != null) {
+            val dn = detourNav
+            if (dn != null) {
+                val ds = dn.update(fix)
+                if (ds.offRoute && !ds.finished) askForDetour(fix, s.target!!, route)
+                else s = s.copy(next = ds.next, distanceToNext = ds.distanceToNext, then = ds.then, viaDetour = true)
+            } else askForDetour(fix, s.target!!, route)
+        }
         _state.value = s
         announce(s)
     }
@@ -166,10 +325,13 @@ class NavService : Service(), LocationListener {
 
     /** Spoken prompts: an early warning, then the turn itself. */
     private fun announce(s: NavState) {
-        if (s.offRoute && !wasOffRoute) say("off${s.progress.toInt() / 100}", "You've left the planned route.")
+        val name = s.target?.let { _route.value?.stops?.getOrNull(it)?.name }
+        if (s.offRoute && !wasOffRoute) say("off${s.progress.toInt() / 100}",
+            if (s.target == 0) "Heading to the start." else if (name != null) "You've left the route. Heading back to $name." else "You've left the planned route.")
         if (!s.offRoute && wasOffRoute) say("back${s.progress.toInt() / 100}", "Back on the route.")
         wasOffRoute = s.offRoute
-        if (s.offRoute) return
+        s.dayEnded?.let { say("day$it", "You've reached tonight's stop. Tap End day when you're done riding.") }
+        if (s.offRoute && !s.viaDetour) return
         val m = s.next ?: return
         val speed = s.fix?.speed ?: 0.0
         val early = if (speed > 22) 1000.0 else 400.0   // ~80 km/h
@@ -184,10 +346,13 @@ class NavService : Service(), LocationListener {
         s.nextStop?.let { st ->
             if (s.distanceToStop < 300) say("s${st.index}", if (st.night) "Approaching ${st.name}, tonight's stop." else "Approaching ${st.name}.")
         }
-        if (s.finished) say("finish", "You've reached the end of the ride.")
+        if (s.finished) say("finish", "You've reached the end of the ride. Tap End ride to save it.")
     }
 
     override fun onDestroy() {
+        if (current === this) current = null
+        scope.cancel()
+        clearDetour()
         lm?.removeUpdates(this)
         simTick?.let { handler.removeCallbacks(it) }
         _sim.value = null

@@ -37,6 +37,9 @@ class Simulator(private val route: NavRoute) {
         }
     }
 
+    /** Starts the pretend ride [d] metres along the line, e.g. at an overnight stop. */
+    fun jumpTo(d: Double) { along = d.coerceIn(0.0, route.length) }
+
     /** Moves on by one second (times [speedUp]) and returns the new GPS fix. */
     fun step(now: Long): Fix {
         val v = cruise(along)
