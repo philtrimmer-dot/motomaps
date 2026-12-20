@@ -192,3 +192,21 @@ fun LaneRow(lanes: List<nz.motomaps.app.nav.Lane>, modifier: Modifier) {
         }
     }
 }
+
+/** Re-centre: a sat-nav location arrow (like the one in map apps that means "back to me"). */
+@Composable
+fun RecenterIcon(modifier: Modifier, color: Color = Color.White) {
+    Canvas(modifier) {
+        val s = minOf(size.width, size.height)
+        val cx = size.width / 2; val cy = size.height / 2
+        fun p(x: Float, y: Float) = Offset(cx + x * s, cy + y * s)
+        val arrow = Path().apply {
+            moveTo(p(0f, -0.42f).x, p(0f, -0.42f).y)
+            lineTo(p(0.32f, 0.4f).x, p(0.32f, 0.4f).y)
+            lineTo(p(0f, 0.22f).x, p(0f, 0.22f).y)
+            lineTo(p(-0.32f, 0.4f).x, p(-0.32f, 0.4f).y)
+            close()
+        }
+        drawPath(arrow, color)
+    }
+}

@@ -183,7 +183,9 @@ fun NavScreen(
             Box(
                 Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).clickable { recenter++ },
                 contentAlignment = Alignment.Center,
-            ) { Text("◎", fontSize = 24.sp, color = Mm.ink) }
+            ) {
+                RecenterIcon(Modifier.size(28.dp), Mm.ink)
+            }
             Box(
                 Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).clickable { onVoice(!voiceOn) },
                 contentAlignment = Alignment.Center,
