@@ -263,7 +263,8 @@ fun NavScreen(
             reached = state?.reached ?: emptySet(),
             detour = detour,
             // keep the rider clear of the panels and show more road ahead
-            insets = if (landscape) Insets(top = 0.25, right = 0.36, bottom = 0.15) else Insets(top = 0.36, right = 0.0, bottom = 0.08),
+            // the rider sits low on the screen so you see more of the road ahead
+            insets = if (landscape) Insets(top = 0.45, right = 0.36, bottom = 0.08) else Insets(top = 0.62, right = 0.0, bottom = 0.12),
             ridden = state?.let { if (route.length > 0) it.progress / route.length else 0.0 },
         )
         if (landscape) {
@@ -289,10 +290,16 @@ fun NavScreen(
                         BoxB(Modifier.fillMaxWidth().weight(1f))
                     }
                 }
-                Controls(Modifier.fillMaxWidth())
                 ActionBar(Modifier.fillMaxWidth())
             }
-            SimBar(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(10.dp))
+            // Bottom: End ride, re-centre and voice (with the test-only simulation bar above them)
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SimBar(Modifier.fillMaxWidth())
+                Controls(Modifier.fillMaxWidth())
+            }
         }
     }
 }

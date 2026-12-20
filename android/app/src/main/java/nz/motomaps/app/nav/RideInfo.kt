@@ -8,11 +8,11 @@ import kotlin.math.roundToInt
 
 /** What a small info box on the riding screen can show. Swipe a box to change it. */
 enum class InfoKind(val label: String) {
-    NEXT_STOP_KM("to next waypoint"),
-    NEXT_STOP_TIME("to next waypoint"),
-    DAY_END_ARRIVAL("arrive"),
-    FINISH_KM("to finish"),
-    FINISH_ARRIVAL("arrive at finish"),
+    NEXT_STOP_KM("to next via point"),
+    NEXT_STOP_TIME("to next via point"),
+    DAY_END_ARRIVAL("arrive at the day's destination"),
+    FINISH_KM("to the finish"),
+    FINISH_ARRIVAL("arrive at the finish"),
 }
 
 data class InfoValue(val value: String, val label: String)
@@ -51,14 +51,14 @@ object RideInfo {
     }
 
     fun value(kind: InfoKind, route: NavRoute, s: NavState, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): InfoValue {
-        val nextStop = s.nextStop
         return when (kind) {
-            InfoKind.NEXT_STOP_KM -> InfoValue(km(s.distanceToStop), nextStop?.let { "to ${it.name}" } ?: kind.label)
-            InfoKind.NEXT_STOP_TIME -> InfoValue(hm(timeFor(route, s.distanceToStop)), nextStop?.let { "to ${it.name}" } ?: kind.label)
+            // short fixed labels read faster at a glance than place names
+            InfoKind.NEXT_STOP_KM -> InfoValue(km(s.distanceToStop), kind.label)
+            InfoKind.NEXT_STOP_TIME -> InfoValue(hm(timeFor(route, s.distanceToStop)), kind.label)
             InfoKind.DAY_END_ARRIVAL -> {
                 val end = dayEnd(route, s.progress)
                 val d = end?.let { (at(route, it) - s.progress).coerceAtLeast(0.0) } ?: s.remaining
-                InfoValue(clock(nowMs + (timeFor(route, d) * 1000).toLong(), zone), "arrive ${end?.name ?: "tonight"}")
+                InfoValue(clock(nowMs + (timeFor(route, d) * 1000).toLong(), zone), kind.label)
             }
             InfoKind.FINISH_KM -> InfoValue(km(s.remaining), kind.label)
             InfoKind.FINISH_ARRIVAL -> InfoValue(clock(nowMs + (s.remainingTime * 1000).toLong(), zone), kind.label)

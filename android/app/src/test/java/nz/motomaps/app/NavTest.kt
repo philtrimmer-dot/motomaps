@@ -196,12 +196,12 @@ class NavTest {
         val zone = java.time.ZoneId.of("Pacific/Auckland")
         val noon = java.time.ZonedDateTime.of(2026, 12, 20, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
         assertEquals("3.0 km", RideInfo.value(InfoKind.NEXT_STOP_KM, r, s, noon, zone).value)
-        assertEquals("to Corner", RideInfo.value(InfoKind.NEXT_STOP_KM, r, s, noon, zone).label)
+        assertEquals("to next via point", RideInfo.value(InfoKind.NEXT_STOP_KM, r, s, noon, zone).label)
         assertEquals("3 min", RideInfo.value(InfoKind.NEXT_STOP_TIME, r, s, noon, zone).value)
         // 3 km to tonight's stop at 60 s/km -> 12:03 pm
         val day = RideInfo.value(InfoKind.DAY_END_ARRIVAL, r, s, noon, zone)
         assertEquals("12:03 pm", day.value)
-        assertEquals("arrive Corner", day.label)
+        assertEquals("arrive at the day's destination", day.label)
         assertEquals("12:08 pm", RideInfo.value(InfoKind.FINISH_ARRIVAL, r, s, noon, zone).value)
         assertEquals("8.0 km", RideInfo.value(InfoKind.FINISH_KM, r, s, noon, zone).value)
     }
