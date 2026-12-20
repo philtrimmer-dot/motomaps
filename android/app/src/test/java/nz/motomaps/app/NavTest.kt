@@ -305,7 +305,9 @@ class NavTest {
         for (i in 0..52) s = nav.update(at(r, i))
         assertEquals(1, s.dayEnded)
         for (i in 53..85) s = nav.update(at(r, i))
-        assertNull("the End day button goes once you're well past", s.dayEnded)
+        assertEquals("still offered a bit further on", 1, s.dayEnded)
+        for (i in 86..100) s = nav.update(at(r, i))
+        assertNull("gone once the next waypoint is reached", s.dayEnded)
 
         val day2 = Navigator(r, StartFrom.Day(2))
         s = day2.update(at(r, 50))

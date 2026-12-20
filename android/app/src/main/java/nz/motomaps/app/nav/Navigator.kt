@@ -91,8 +91,6 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
         const val REACH_M = 60.0
         /** Going back this far along the line counts as the wrong way. */
         const val WRONG_WAY_M = 250.0
-        /** The End day button stays up until you're this far past the overnight stop. */
-        const val DAY_END_SHOWN_M = 3000.0
     }
 
     init {
@@ -232,7 +230,8 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
         val nextStop = target?.takeIf { it > 0 }?.let { route.stops[it] }
         val finished = target == null
         val tPos = target?.let { pts[route.stops[it].index.coerceIn(0, pts.size - 1)] }
-        val dayEnded = lastNight?.takeIf { progress - stopAt(it) < DAY_END_SHOWN_M && target != null }?.let { k ->
+        // offered until you press it or reach the next waypoint (the hotel may be a little further on)
+        val dayEnded = lastNight?.takeIf { target != null && target == it + 1 }?.let { k ->
             1 + (1 until k).count { route.stops[it].night }
         }
         return NavState(
