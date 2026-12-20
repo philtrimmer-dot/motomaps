@@ -76,7 +76,9 @@ class MainActivity : ComponentActivity() {
                 val detour by NavService.detour.collectAsStateWithLifecycle()
                 val completed by completedStore.rides.collectAsStateWithLifecycle()
                 val daysDone by completedStore.daysDone.collectAsStateWithLifecycle()
-                val readyIds = remember(rides, routesChanged) { rides.filter { store.route(it.id) != null }.map { it.id }.toSet() }
+                val routes = remember(rides, routesChanged) { rides.mapNotNull { r -> store.route(r.id)?.let { r.id to it } }.toMap() }
+                val readyIds = routes.keys
+                val lines = remember(routes) { routes.mapValues { it.value.points } }
 
                 LaunchedEffect(navRoute != null) {
                     if (navRoute != null) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -109,7 +111,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         else -> RidesScreen(
-                            rides, readyIds, daysDone, completed, account, busy, message,
+                            rides, readyIds, lines, daysDone, completed, account, busy, message,
                             onSignIn = ::signIn,
                             onSignOut = { Cloud.signOut(this@MainActivity); account = null },
                             onRefresh = ::refresh,

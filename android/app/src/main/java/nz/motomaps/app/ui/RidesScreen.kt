@@ -36,6 +36,8 @@ fun Card(content: @Composable ColumnScope.() -> Unit) {
 fun RidesScreen(
     rides: List<Ride>,
     readyIds: Set<String>,
+    /** The line to draw for each ride: the saved offline route if there is one. */
+    lines: Map<String, List<LatLng>>,
     daysDone: Map<String, Int>,
     completed: List<CompletedRide>,
     account: String?,
@@ -95,7 +97,7 @@ fun RidesScreen(
             }
             items(rides, key = { it.id }) { r ->
                 RideCard(
-                    key = r.id, line = r.referenceLine(), colour = "ff4d3d", title = r.name,
+                    key = r.id, line = lines[r.id] ?: r.referenceLine(), colour = "ff4d3d", title = r.name,
                     bits = buildList {
                         if (r.dist > 0) add(Format.distance(r.dist))
                         if (r.days > 1) add("${r.days} days")
