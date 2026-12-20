@@ -125,9 +125,16 @@ time.sleep(45)
 tap('1×', 10)
 time.sleep(12)
 shot('12-missed-waypoint')
-tap('Skip waypoint', 20)
-shot('13-skip-confirm')
-tap('Yes, skip', 10)
+# the second tap has to come within 5 seconds, so tap the same spot straight away
+p = wait_for('Skip waypoint', 20)
+if p:
+    adb('shell', 'input', 'tap', str(p[0]), str(p[1]))
+    time.sleep(0.8)
+    shot('13-skip-confirm')
+    adb('shell', 'input', 'tap', str(p[0]), str(p[1]))
+    time.sleep(1.5)
+else:
+    ok = False
 tap('Rejoin route', 10)
 time.sleep(8)
 shot('14-after-skip')

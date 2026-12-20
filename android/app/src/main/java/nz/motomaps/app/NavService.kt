@@ -273,8 +273,15 @@ class NavService : Service(), LocationListener {
         scope.launch {
             val d = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val text = Valhalla.post(Valhalla.request(listOf(Waypoint(fix.lat, fix.lng), Waypoint(to.lat, to.lng)), mode))
-                    val t = Valhalla.parseTrip(text)
+                    val body = Valhalla.request(listOf(Waypoint(fix.lat, fix.lng), Waypoint(to.lat, to.lng)), mode)
+                    val t0 = Valhalla.parseTrip(Valhalla.post(body))
+                    // lane arrows for the way back too, when the map has them
+                    val found = runCatching { Thread.sleep(1100); Valhalla.lanes(Valhalla.post(Valhalla.osrm(body))) }.getOrDefault(emptyList())
+                    val t = Valhalla.Trip(t0.points, t0.maneuvers.map { m ->
+                        val at = t0.points[m.index.coerceIn(0, t0.points.size - 1)]
+                        found.minByOrNull { Geo.distance(it.first, at) }?.takeIf { Geo.distance(it.first, at) <= 25 && it.second.size > 1 }
+                            ?.let { m.copy(lanes = it.second) } ?: m
+                    }, t0.legStart, t0.length, t0.time)
                     NavRoute(
                         rideId = route.rideId + "-detour", rideName = stop.name,
                         shape = Polyline.encode(t.points, 6), maneuvers = t.maneuvers,

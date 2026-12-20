@@ -152,3 +152,43 @@ fun TurnIcon(sign: TurnSign, modifier: Modifier, color: Color = Color.White) {
         }
     }
 }
+
+private fun laneAngle(d: String): Double = when (d) {
+    "left" -> -90.0; "slight left" -> -45.0; "sharp left" -> -135.0
+    "right" -> 90.0; "slight right" -> 45.0; "sharp right" -> 135.0
+    "uturn" -> -180.0
+    else -> 0.0   // straight, none
+}
+
+/**
+ * The lanes at the next junction, left to right, like a sat nav: lanes you can
+ * use in white, the others faded.
+ */
+@Composable
+fun LaneRow(lanes: List<nz.motomaps.app.nav.Lane>, modifier: Modifier) {
+    Canvas(modifier) {
+        val n = lanes.size
+        val cell = minOf(size.width / n, size.height * 0.9f)
+        val left = (size.width - cell * n) / 2
+        val faded = Color.White.copy(alpha = 0.3f)
+        lanes.forEachIndexed { i, lane ->
+            val cx = left + cell * (i + 0.5f)
+            val bottom = size.height * 0.92f
+            val stem = cell * 0.42f
+            val w = cell * 0.11f
+            // the lane's arrows: faded ones first, the one to take on top
+            val order = lane.dirs.sortedBy { if (it == lane.use) 1 else 0 }
+            for (d in order) {
+                val c = if (lane.use != null && d == lane.use) Color.White else faded
+                val a = laneAngle(d)
+                val joint = Offset(cx, bottom - stem)
+                drawLine(c, Offset(cx, bottom), joint, w, StrokeCap.Butt)
+                val tip = if (a == 0.0) Offset(cx, bottom - stem * 1.75f) else joint + dir(a) * (cell * 0.26f)
+                drawLine(c, joint, tip, w, StrokeCap.Round)
+                head(tip, a, cell * 0.16f, c)
+            }
+            // a thin divider between lanes
+            if (i > 0) drawLine(faded, Offset(left + cell * i, bottom), Offset(left + cell * i, bottom - stem * 1.6f), cell * 0.025f)
+        }
+    }
+}

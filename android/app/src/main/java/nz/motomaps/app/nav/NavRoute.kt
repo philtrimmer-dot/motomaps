@@ -17,7 +17,13 @@ data class Maneuver(
     val street: String? = null,
     /** For entering a roundabout: which exit to take. */
     val exitCount: Int? = null,
+    /** The lanes at this junction, left to right, when the map has them. */
+    val lanes: List<Lane>? = null,
 )
+
+/** One lane: its arrows (left, slight right, straight…) and, if it's a lane to use, which of them. */
+@Serializable
+data class Lane(val dirs: List<String>, val use: String? = null)
 
 /** A planned via point, attached to a point index on the route line. */
 @Serializable

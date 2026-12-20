@@ -119,6 +119,11 @@ private fun TurnBox(route: NavRoute, state: NavState?, detour: NavRoute?, modifi
             sign, Modifier.fillMaxWidth().weight(1f).padding(vertical = 4.dp).rotate(rotate),
             color = if (state == null) Color.White.copy(alpha = 0.4f) else Color.White,
         )
+        // lane arrows for the next junction, once it's within 2 km
+        val lanes = state?.takeIf { !off && it.distanceToNext < 2000 }?.next?.lanes
+        if (lanes != null && lanes.size > 1 && lanes.any { it.use != null }) {
+            LaneRow(lanes, Modifier.fillMaxWidth().height(34.dp).padding(bottom = 2.dp))
+        }
         Text(
             words, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center, autoSize = small,
             modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
@@ -221,7 +226,7 @@ fun NavScreen(
             }
             skippable -> {
                 var sure by remember(s.target) { mutableStateOf(false) }
-                LaunchedEffect(sure) { if (sure) { delay(4000); sure = false } }
+                LaunchedEffect(sure) { if (sure) { delay(5000); sure = false } }
                 Bar(if (sure) "Skip $name?" else "Heading to $name") {
                     Act(if (sure) "Yes, skip" else "Skip waypoint", if (sure) Mm.stop else Mm.line, dark = sure) {
                         if (sure) { sure = false; onSkip() } else sure = true

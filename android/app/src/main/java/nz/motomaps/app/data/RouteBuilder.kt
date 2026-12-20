@@ -1,6 +1,7 @@
 package nz.motomaps.app.data
 
 import kotlinx.coroutines.delay
+import nz.motomaps.app.nav.Lane
 import nz.motomaps.app.nav.*
 
 /**
@@ -164,6 +165,39 @@ object RouteBuilder {
     }
 
     suspend fun build(ride: Ride, progress: (String) -> Unit = {}): NavRoute {
+        val r = buildRoute(ride, progress)
+        if (r.source != "valhalla" || r.maneuvers.isEmpty()) return r
+        return try { addLanes(r, progress) } catch (e: Exception) { r }
+    }
+
+    /**
+     * Lane arrows: the route server only gives lanes in its OSRM-style answer, so
+     * ask again along the chosen route (through points every 3 km, in the
+     * direction of travel) and attach each junction's lanes to our turn there.
+     */
+    suspend fun addLanes(route: NavRoute, progress: (String) -> Unit = {}): NavRoute {
+        val (pts, hdg) = sampleAlong(route.points, 3000.0)
+        if (pts.size < 2) return route
+        val found = ArrayList<Pair<LatLng, List<Lane>>>()
+        val starts = (0 until pts.size - 1 step CHUNK - 1).toList()
+        for ((n, from) in starts.withIndex()) {
+            val to = minOf(from + CHUNK - 1, pts.size - 1)
+            progress("Adding lane arrows… ${n + 1} of ${starts.size}")
+            delay(1100)
+            runCatching {
+                found += Valhalla.lanes(Valhalla.post(Valhalla.osrm(Valhalla.requestAlong(pts.subList(from, to + 1), hdg.subList(from, to + 1), strict = false))))
+            }
+        }
+        if (found.isEmpty()) return route
+        val withLanes = route.maneuvers.map { m ->
+            val at = route.points[m.index.coerceIn(0, route.points.size - 1)]
+            val hit = found.minByOrNull { Geo.distance(it.first, at) }?.takeIf { Geo.distance(it.first, at) <= 25 }
+            if (hit != null && hit.second.size > 1) m.copy(lanes = hit.second) else m
+        }
+        return route.copy(maneuvers = withLanes)
+    }
+
+    private suspend fun buildRoute(ride: Ride, progress: (String) -> Unit): NavRoute {
         val reference = ride.referenceLine()
         val modes = ride.mode?.let { listOf(it) } ?: listOf("twisty", "nohwy", "fast", "short")
         var best: NavRoute? = null

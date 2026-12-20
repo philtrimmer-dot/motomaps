@@ -61,6 +61,36 @@ object Valhalla {
         return text
     }
 
+    /** The same request, answered in the OSRM style, which is the one that carries lanes. */
+    fun osrm(body: String): String {
+        val o = Json.parseToJsonElement(body).jsonObject.toMutableMap()
+        o["format"] = JsonPrimitive("osrm")
+        return JsonObject(o).toString()
+    }
+
+    /** Lanes at each junction of an OSRM-style answer: where, and which lanes to use. */
+    fun lanes(text: String): List<Pair<LatLng, List<Lane>>> {
+        val out = ArrayList<Pair<LatLng, List<Lane>>>()
+        val routes = Json.parseToJsonElement(text).jsonObject["routes"]?.jsonArray ?: return out
+        for (leg in routes.firstOrNull()?.jsonObject?.get("legs")?.jsonArray ?: return out) {
+            for (step in leg.jsonObject["steps"]?.jsonArray ?: continue) {
+                for (x in step.jsonObject["intersections"]?.jsonArray ?: continue) {
+                    val lanes = x.jsonObject["lanes"]?.jsonArray ?: continue
+                    val loc = x.jsonObject["location"]?.jsonArray ?: continue
+                    val list = lanes.map { l ->
+                        val o = l.jsonObject
+                        Lane(
+                            dirs = o["indications"]?.jsonArray?.map { it.jsonPrimitive.content } ?: listOf("none"),
+                            use = o["valid_indication"]?.jsonPrimitive?.contentOrNull?.takeIf { o["valid"]?.jsonPrimitive?.booleanOrNull == true },
+                        )
+                    }
+                    out += LatLng(loc[1].jsonPrimitive.double, loc[0].jsonPrimitive.double) to list
+                }
+            }
+        }
+        return out
+    }
+
     private val SKIP = setOf(0, 1, 2, 3, 7, 8)
     private fun isArrive(type: Int) = type in 4..6
 

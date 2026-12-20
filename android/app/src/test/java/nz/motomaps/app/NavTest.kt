@@ -314,4 +314,17 @@ class NavTest {
         assertEquals(2, s.target)
         assertEquals(setOf(0, 1), s.reached)
     }
+
+    @Test fun readsLanesFromTheOsrmStyleAnswer() {
+        val text = """{"routes":[{"legs":[{"steps":[{"intersections":[{"location":[174.78,-41.28],
+            "lanes":[{"indications":["left"],"valid":false,"active":false},
+                     {"indications":["straight","right"],"valid_indication":"right","valid":true,"active":false},
+                     {"indications":["right"],"valid_indication":"right","valid":true,"active":true}]},
+            {"location":[174.79,-41.27]}]}]}]}]}"""
+        val l = Valhalla.lanes(text)
+        assertEquals(1, l.size)
+        assertEquals(-41.28, l[0].first.lat, 1e-9)
+        assertEquals(listOf(null, "right", "right"), l[0].second.map { it.use })
+        assertEquals(listOf("straight", "right"), l[0].second[1].dirs)
+    }
 }
