@@ -1,0 +1,51 @@
+name: Android live build
+# Publishes the finished app (no Simulate ride, updates from the live release)
+# to the "android-live" release. It runs when android/LIVE changes: write the
+# reason in that file and push, and this commit becomes the live build.
+on:
+  push:
+    paths:
+      - 'android/LIVE'
+permissions:
+  contents: write
+concurrency:
+  group: android-live
+  cancel-in-progress: false
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-37.1 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test and build the finished app
+        working-directory: android
+        env:
+          # live and test builds share one numbering, so either can update the other
+          MM_VERSION_CODE: ${{ 100000 + github.run_number }}
+          MM_VERSION_NAME: 1.0.${{ github.run_number }}
+          MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
+        run: |
+          [ -n "$MAPBOX_TOKEN" ] || { echo "::error::Add the Mapbox public token as the repository secret MAPBOX_TOKEN"; exit 1; }
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+      - name: Publish to the android-live release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk MotoMaps.apk
+          printf '{"versionCode":%s,"versionName":"1.0.%s","apk":"https://github.com/%s/releases/download/android-live/MotoMaps.apk"}' \
+            "$((100000 + ${{ github.run_number }}))" "${{ github.run_number }}" "$GITHUB_REPOSITORY" > version.json
+          notes="MotoMaps for Android 1.0.${{ github.run_number }} ($(date -u '+%d %b %Y')). On the phone, download MotoMaps.apk below and open it. Android asks you to allow installing from your browser the first time."
+          if gh release view android-live >/dev/null 2>&1; then
+            gh release upload android-live MotoMaps.apk version.json --clobber
+            gh release edit android-live --notes "$notes" --title "MotoMaps for Android" --prerelease=false
+          else
+            gh release create android-live MotoMaps.apk version.json --target "$GITHUB_SHA" \
+              --title "MotoMaps for Android" --notes "$notes"
+          fi
