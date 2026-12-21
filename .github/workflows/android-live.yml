@@ -27,11 +27,11 @@ jobs:
       - name: Test and build the finished app
         working-directory: android
         env:
-          # live and test builds share one numbering, so either can update the other
-          MM_VERSION_CODE: ${{ 100000 + github.run_number }}
           MM_VERSION_NAME: 1.0.${{ github.run_number }}
           MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
         run: |
+          # live version codes start at 100000, above every test build
+          export MM_VERSION_CODE=$((100000 + ${{ github.run_number }}))
           [ -n "$MAPBOX_TOKEN" ] || { echo "::error::Add the Mapbox public token as the repository secret MAPBOX_TOKEN"; exit 1; }
           ./gradlew --no-daemon testDebugUnitTest assembleRelease
       - name: Publish to the android-live release
