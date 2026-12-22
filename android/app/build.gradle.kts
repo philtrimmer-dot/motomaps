@@ -44,14 +44,21 @@ android {
             buildConfigField("boolean", "SIMULATE", "true")
             // where "New version available" looks: the test release
             buildConfigField("String", "UPDATE_TAG", "\"android-test\"")
+            // emulators (x86_64) and modern phones only, to keep the download smaller
+            ndk { abiFilters += listOf("x86_64", "arm64-v8a") }
         }
         release {
             buildConfigField("boolean", "SIMULATE", "false")
             buildConfigField("String", "UPDATE_TAG", "\"android-live\"")
+            // phones only (64-bit and older 32-bit ARM), to keep the download smaller
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("test")
         }
     }
+
+    // compress the map engine's native libraries inside the app file: a much smaller download
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     buildFeatures {
         compose = true
