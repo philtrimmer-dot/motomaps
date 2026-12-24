@@ -12,10 +12,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,13 +46,16 @@ fun arrow(m: Maneuver?): String = when (m?.type) {
 
 private val panel = Color(0xF20F2A33)
 
+/** Thin lines between the parts of the riding panel. */
+@Composable private fun HDivider() = Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(Mm.line))
+@Composable private fun VDivider() = Box(Modifier.fillMaxHeight().padding(vertical = 10.dp).width(1.dp).background(Mm.line))
+
 /** One small swipeable box. Swipe sideways (or tap) for the next option. */
 @Composable
 private fun InfoBox(kind: InfoKind, other: InfoKind, value: InfoValue?, onChange: (InfoKind) -> Unit, modifier: Modifier) {
     var drag by remember { mutableFloatStateOf(0f) }
     Column(
         modifier
-            .background(panel, RoundedCornerShape(16.dp))
             .pointerInput(kind, other) {
                 detectHorizontalDragGestures(
                     onDragStart = { drag = 0f },
@@ -88,7 +94,7 @@ private fun TurnBox(route: NavRoute, state: NavState?, detour: NavRoute?, modifi
     val off = state?.offRoute == true && !state.viaDetour
     val small = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 26.sp)
     Column(
-        modifier.background(if (off) Color(0xF2B3261E) else panel, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+        (if (off) modifier.background(Color(0xF2B3261E)) else modifier).padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -164,22 +170,20 @@ fun NavScreen(
     fun BoxB(m: Modifier) = InfoBox(boxB, boxA, state?.let { RideInfo.value(boxB, route, it, now) },
         onChange = { boxB = it; prefs(context).edit().putString("b", it.name).apply() }, modifier = m)
 
-    var ending by remember { mutableStateOf(false) }
     val finished = state?.finished == true
 
-    /** End ride, re-centre and voice: one row, all the same height. */
+    var menu by remember { mutableStateOf(false) }
+
+    /** Menu (bottom left), re-centre and voice: one row, all the same height. */
     @Composable
     fun Controls(m: Modifier) {
         Row(m.height(CONTROL_H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
-                Modifier.weight(2f).fillMaxHeight()
-                    .background(if (finished) Mm.go else Color(0xFFE5484D), RoundedCornerShape(16.dp))
-                    // at the finish it saves straight away; part way it asks first
-                    .clickable { if (finished) onEnd(true) else ending = !ending },
+                Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).clickable { menu = true }
+                    .semantics { contentDescription = "Menu" },
                 contentAlignment = Alignment.Center,
-            ) {
-                Text("End ride", color = if (finished) Color.Black else Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
+            ) { MenuIcon(Modifier.size(28.dp), Mm.ink) }
+            Spacer(Modifier.weight(1f))
             Box(
                 Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).clickable { recenter++ },
                 contentAlignment = Alignment.Center,
@@ -190,6 +194,51 @@ fun NavScreen(
                 Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).clickable { onVoice(!voiceOn) },
                 contentAlignment = Alignment.Center,
             ) { Text(if (voiceOn) "🔊" else "🔇", fontSize = 22.sp) }
+        }
+    }
+
+    /** Full-screen menu with big buttons that are easy to hit with gloves on. */
+    @Composable
+    fun Menu() {
+        val s = state
+        val skipTo = s?.target?.takeIf { it in 1 until route.stops.size - 1 }
+        val skipName = skipTo?.let { route.stops[it].name }
+        var sure by remember { mutableStateOf(false) }
+        LaunchedEffect(sure) { if (sure) { delay(6000); sure = false } }
+        @Composable
+        fun Big(label: String, colour: Color, dark: Boolean = false, sub: String? = null, enabled: Boolean = true, onClick: () -> Unit) = Column(
+            Modifier.fillMaxWidth().heightIn(min = 96.dp)
+                .background(if (enabled) colour else colour.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            val ink = if (dark) Color.Black else Color.White
+            Text(label, color = ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            if (sub != null) Text(sub, color = ink.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(
+            Modifier.fillMaxSize().background(Color(0xF70B1F26)).clickable(enabled = false) {}
+                .systemBarsPadding().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+        ) {
+            Big("Skip next via point", Mm.stop, dark = true, sub = skipName ?: "No via point to skip", enabled = skipTo != null) {
+                onSkip(); menu = false
+            }
+            if (s?.dayEnded != null && !finished) Big("End day ${s.dayEnded}", Mm.go, dark = true, sub = "Saves today's riding") {
+                menu = false; onEndDay()
+            }
+            if (!sure) {
+                Big("End ride", Color(0xFFE5484D), sub = "Tap again to confirm") { sure = true }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(Modifier.weight(1f)) { Big("End & save", Mm.go, dark = true) { menu = false; onEnd(true) } }
+                    Box(Modifier.weight(1f)) { Big("End, don't save", Color(0xFFE5484D)) { menu = false; onEnd(false) } }
+                }
+            }
+            Big("Back to the map", Mm.line) { menu = false }
         }
     }
 
@@ -218,10 +267,8 @@ fun NavScreen(
         ) { Text(label, color = if (dark) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
 
         when {
-            ending -> Bar("End ride?") {
-                Act("Save", Mm.go, dark = true) { ending = false; onEnd(true) }
-                Act("Don't save", Color(0xFFE5484D)) { ending = false; onEnd(false) }
-                Act("Keep riding", Mm.line) { ending = false }
+            finished -> Bar("You've arrived") {
+                Act("Save ride", Mm.go, dark = true) { onEnd(true) }
             }
             s.dayEnded != null && !finished -> Bar("Tonight's stop reached") {
                 Act("End day ${s.dayEnded}", Mm.go, dark = true) { onEndDay() }
@@ -275,9 +322,13 @@ fun NavScreen(
                 Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.34f).systemBarsPadding().padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TurnBox(route, state, detour, Modifier.fillMaxWidth().weight(1.6f))
-                BoxA(Modifier.fillMaxWidth().weight(1f))
-                BoxB(Modifier.fillMaxWidth().weight(1f))
+                Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(panel)) {
+                    TurnBox(route, state, detour, Modifier.fillMaxWidth().weight(1.6f))
+                    HDivider()
+                    BoxA(Modifier.fillMaxWidth().weight(1f))
+                    HDivider()
+                    BoxB(Modifier.fillMaxWidth().weight(1f))
+                }
                 Controls(Modifier.fillMaxWidth())
                 ActionBar(Modifier.fillMaxWidth())
             }
@@ -285,16 +336,18 @@ fun NavScreen(
         } else {
             // Top: the turn with the two boxes beside it, then the controls underneath
             Column(Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth().height(170.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)).background(panel)) {
                     TurnBox(route, state, detour, Modifier.weight(1f).fillMaxHeight())
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VDivider()
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
                         BoxA(Modifier.fillMaxWidth().weight(1f))
+                        HDivider()
                         BoxB(Modifier.fillMaxWidth().weight(1f))
                     }
                 }
                 ActionBar(Modifier.fillMaxWidth())
             }
-            // Bottom: End ride, re-centre and voice (with the test-only simulation bar above them)
+            // Bottom: menu, re-centre and voice (with the test-only simulation bar above them)
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -303,5 +356,6 @@ fun NavScreen(
                 Controls(Modifier.fillMaxWidth())
             }
         }
+        if (menu) Menu()
     }
 }

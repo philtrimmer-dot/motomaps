@@ -210,3 +210,17 @@ fun RecenterIcon(modifier: Modifier, color: Color = Color.White) {
         drawPath(arrow, color)
     }
 }
+
+/** Menu: three bold lines (a "hamburger"). */
+@Composable
+fun MenuIcon(modifier: Modifier, color: Color = Color.White) {
+    Canvas(modifier) {
+        val s = minOf(size.width, size.height)
+        val w = s * 0.8f; val x0 = (size.width - w) / 2
+        val stroke = s * 0.13f
+        for (k in -1..1) {
+            val y = size.height / 2 + k * s * 0.3f
+            drawLine(color, Offset(x0, y), Offset(x0 + w, y), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+    }
+}
