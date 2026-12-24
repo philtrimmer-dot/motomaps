@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
@@ -43,13 +45,19 @@ object Cloud {
 
     /** Shows the Google account picker, then signs in to MotoMaps. Needs an Activity context. */
     suspend fun signIn(activity: Context) {
+        val manager = CredentialManager.create(activity)
         val option = GetGoogleIdOption.Builder()
             .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
             .setFilterByAuthorizedAccounts(false)
             .setAutoSelectEnabled(false)
             .build()
-        val result = CredentialManager.create(activity)
-            .getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(option).build())
+        val result = try {
+            manager.getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(option).build())
+        } catch (e: NoCredentialException) {
+            // No Google account on the phone yet: the "Sign in with Google" screen lets you add one.
+            val button = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID).build()
+            manager.getCredential(activity, GetCredentialRequest.Builder().addCredentialOption(button).build())
+        }
         val cred = result.credential
         if (cred !is CustomCredential || cred.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
             throw IllegalStateException("Google didn't return an account")
