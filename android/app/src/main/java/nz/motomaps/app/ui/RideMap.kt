@@ -34,6 +34,7 @@ import com.mapbox.maps.plugin.animation.MapAnimationOptions
 import com.mapbox.maps.plugin.animation.easeTo
 import com.mapbox.maps.plugin.gestures.OnMoveListener
 import com.mapbox.maps.plugin.gestures.gestures
+import com.mapbox.maps.plugin.scalebar.scalebar
 import nz.motomaps.app.data.MapOffline
 import nz.motomaps.app.nav.Fix
 import nz.motomaps.app.nav.Geo
@@ -126,7 +127,7 @@ fun RideMap(
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val density = LocalDensity.current.density
-    val mapView = remember { MapView(context) }
+    val mapView = remember { MapView(context).also { it.scalebar.enabled = false } }
     var styleReady by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(follow) }
 

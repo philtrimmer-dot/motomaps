@@ -54,7 +54,7 @@ private val panel = Color(0xF20F2A33)
 @Composable
 private fun InfoBox(kind: InfoKind, other: InfoKind, value: InfoValue?, onChange: (InfoKind) -> Unit, modifier: Modifier) {
     var drag by remember { mutableFloatStateOf(0f) }
-    Column(
+    Row(
         modifier
             .pointerInput(kind, other) {
                 detectHorizontalDragGestures(
@@ -66,25 +66,24 @@ private fun InfoBox(kind: InfoKind, other: InfoKind, value: InfoValue?, onChange
                 ) { _, dx -> drag += dx }
             }
             .clickable { onChange(RideInfo.cycle(kind, other, +1)) }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            value?.value ?: "–", color = Mm.ink, fontWeight = FontWeight.ExtraBold, maxLines = 1, textAlign = TextAlign.Center,
-            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 34.sp),
-            modifier = Modifier.fillMaxWidth().weight(1f).wrapContentHeight(Alignment.CenterVertically),
-        )
-        Text(
-            (value?.label ?: kind.label).uppercase(), color = Mm.ink.copy(alpha = 0.8f), fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center,
-            letterSpacing = 0.5.sp, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(Modifier.padding(top = 3.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            InfoKind.entries.filter { it != other }.forEach {
-                Box(Modifier.size(5.dp).background(if (it == kind) Mm.ink else Mm.line, CircleShape))
-            }
+        // faint arrows: swipe (or tap) for something else
+        Text("‹", color = Mm.line, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
+        Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(
+                value?.value ?: "–", color = Mm.ink, fontWeight = FontWeight.ExtraBold, maxLines = 1, textAlign = TextAlign.Center,
+                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 40.sp),
+                modifier = Modifier.fillMaxWidth().weight(1f).wrapContentHeight(Alignment.CenterVertically),
+            )
+            Text(
+                (value?.label ?: kind.label).uppercase(), color = Mm.ink.copy(alpha = 0.8f), fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center,
+                letterSpacing = 0.5.sp, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 13.sp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            )
         }
+        Text("›", color = Mm.line, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }
 
@@ -139,7 +138,7 @@ private fun TurnBox(route: NavRoute, state: NavState?, detour: NavRoute?, modifi
 
 private fun prefs(context: Context) = context.getSharedPreferences("riding-screen", Context.MODE_PRIVATE)
 
-private val CONTROL_H = 52.dp
+private val CONTROL_H = 60.dp
 
 @Composable
 fun NavScreen(
@@ -174,26 +173,19 @@ fun NavScreen(
 
     var menu by remember { mutableStateOf(false) }
 
-    /** Menu (bottom left), re-centre and voice: one row, all the same height. */
+    /** Menu, re-centre and voice: fixed-size buttons in the bottom-left corner (same shape in portrait and landscape). */
     @Composable
     fun Controls(m: Modifier) {
-        Row(m.height(CONTROL_H), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).clickable { menu = true }
-                    .semantics { contentDescription = "Menu" },
-                contentAlignment = Alignment.Center,
-            ) { MenuIcon(Modifier.size(28.dp), Mm.ink) }
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).clickable { recenter++ },
-                contentAlignment = Alignment.Center,
-            ) {
-                RecenterIcon(Modifier.size(28.dp), Mm.ink)
-            }
-            Box(
-                Modifier.weight(1f).fillMaxHeight().background(panel, RoundedCornerShape(16.dp)).clickable { onVoice(!voiceOn) },
-                contentAlignment = Alignment.Center,
-            ) { Text(if (voiceOn) "🔊" else "🔇", fontSize = 22.sp) }
+        @Composable
+        fun Btn(desc: String, onClick: () -> Unit, content: @Composable () -> Unit) = Box(
+            Modifier.size(CONTROL_H).background(panel, RoundedCornerShape(16.dp)).clickable(onClick = onClick)
+                .semantics { contentDescription = desc },
+            contentAlignment = Alignment.Center,
+        ) { content() }
+        Row(m, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Btn("Menu", { menu = true }) { MenuIcon(Modifier.size(28.dp), Mm.ink) }
+            Btn("Re-centre", { recenter++ }) { RecenterIcon(Modifier.size(30.dp), Mm.ink) }
+            Btn("Voice", { onVoice(!voiceOn) }) { Text(if (voiceOn) "🔊" else "🔇", fontSize = 24.sp) }
         }
     }
 
@@ -317,26 +309,31 @@ fun NavScreen(
             ridden = state?.let { if (route.length > 0) it.progress / route.length else 0.0 },
         )
         if (landscape) {
-            // One column on the right: the turn on top, the two boxes under it, then the controls
+            // The panel runs the full height on the right; the buttons sit bottom left
             Column(
                 Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.34f).systemBarsPadding().padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(panel)) {
+                Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).background(panel)) {
                     TurnBox(route, state, detour, Modifier.fillMaxWidth().weight(1.6f))
                     HDivider()
                     BoxA(Modifier.fillMaxWidth().weight(1f))
                     HDivider()
                     BoxB(Modifier.fillMaxWidth().weight(1f))
                 }
-                Controls(Modifier.fillMaxWidth())
                 ActionBar(Modifier.fillMaxWidth())
             }
-            SimBar(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.6f).systemBarsPadding().padding(10.dp))
+            Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth(0.6f).systemBarsPadding().padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SimBar(Modifier.fillMaxWidth())
+                Controls(Modifier)
+            }
         } else {
-            // Top: the turn with the two boxes beside it, then the controls underneath
+            // Top: the turn with the two boxes beside it
             Column(Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)).background(panel)) {
+                Row(Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(20.dp)).background(panel)) {
                     TurnBox(route, state, detour, Modifier.weight(1f).fillMaxHeight())
                     VDivider()
                     Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -347,13 +344,13 @@ fun NavScreen(
                 }
                 ActionBar(Modifier.fillMaxWidth())
             }
-            // Bottom: menu, re-centre and voice (with the test-only simulation bar above them)
+            // Bottom left: menu, re-centre and voice (with the test-only simulation bar above them)
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(10.dp),
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().navigationBarsPadding().padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 SimBar(Modifier.fillMaxWidth())
-                Controls(Modifier.fillMaxWidth())
+                Controls(Modifier)
             }
         }
         if (menu) Menu()

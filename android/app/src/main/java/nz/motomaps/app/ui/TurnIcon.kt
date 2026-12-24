@@ -193,21 +193,19 @@ fun LaneRow(lanes: List<nz.motomaps.app.nav.Lane>, modifier: Modifier) {
     }
 }
 
-/** Re-centre: a sat-nav location arrow (like the one in map apps that means "back to me"). */
+/** Re-centre: a dot inside a crosshair, like "my location" in other map apps. */
 @Composable
 fun RecenterIcon(modifier: Modifier, color: Color = Color.White) {
     Canvas(modifier) {
         val s = minOf(size.width, size.height)
-        val cx = size.width / 2; val cy = size.height / 2
-        fun p(x: Float, y: Float) = Offset(cx + x * s, cy + y * s)
-        val arrow = Path().apply {
-            moveTo(p(0f, -0.42f).x, p(0f, -0.42f).y)
-            lineTo(p(0.32f, 0.4f).x, p(0.32f, 0.4f).y)
-            lineTo(p(0f, 0.22f).x, p(0f, 0.22f).y)
-            lineTo(p(-0.32f, 0.4f).x, p(-0.32f, 0.4f).y)
-            close()
+        val c = Offset(size.width / 2, size.height / 2)
+        val stroke = s * 0.09f
+        drawCircle(color, radius = s * 0.3f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke))
+        drawCircle(color, radius = s * 0.13f, center = c)
+        val cap = androidx.compose.ui.graphics.StrokeCap.Round
+        for ((dx, dy) in listOf(0f to -1f, 0f to 1f, -1f to 0f, 1f to 0f)) {
+            drawLine(color, Offset(c.x + dx * s * 0.3f, c.y + dy * s * 0.3f), Offset(c.x + dx * s * 0.48f, c.y + dy * s * 0.48f), strokeWidth = stroke, cap = cap)
         }
-        drawPath(arrow, color)
     }
 }
 
