@@ -204,7 +204,7 @@ fun NavScreen(
         val skipTo = s?.target?.takeIf { it in 1 until route.stops.size - 1 }
         val skipName = skipTo?.let { route.stops[it].name }
         var sure by remember { mutableStateOf(false) }
-        LaunchedEffect(sure) { if (sure) { delay(6000); sure = false } }
+        LaunchedEffect(sure) { if (sure) { delay(10_000); sure = false } }
         @Composable
         fun Big(label: String, colour: Color, dark: Boolean = false, sub: String? = null, enabled: Boolean = true, onClick: () -> Unit) = Column(
             Modifier.fillMaxWidth().heightIn(min = 96.dp)
