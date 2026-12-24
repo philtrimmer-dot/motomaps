@@ -4,3 +4,4 @@ Changing this file publishes this commit as the live Android build (.github/work
 Retry: fixed the version number line.
 2026-12-22: smaller download (106 MB to about 36 MB), same app.
 2026-12-24: Google sign-in lets you add a Google account when the phone has none.
+2026-12-24: one riding panel, full-screen menu, swipe down to refresh the rides list.

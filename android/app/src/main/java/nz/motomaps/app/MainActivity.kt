@@ -114,10 +114,12 @@ class MainActivity : ComponentActivity() {
                             rides, readyIds, lines, daysDone, completed, account, busy, message,
                             onSignIn = ::signIn,
                             onSignOut = { Cloud.signOut(this@MainActivity); account = null },
-                            onRefresh = ::refresh,
+                            onRefresh = { refresh() },
                             onOpenGpx = { openGpx.launch(arrayOf("*/*")) },
                             onOpen = { screen = it.id; message = null },
                             onSample = { screen = store.addSample().id; message = null },
+                            refreshing = pulling,
+                            onPull = ::pullRefresh,
                         )
                     }
 
@@ -184,8 +186,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun refresh() {
+    private var pulling by mutableStateOf(false)
+
+    /** Swipe down on the rides list: latest rides if signed in, completed-ride sync, and an update check. */
+    private fun pullRefresh() {
+        if (pulling) return
+        pulling = true
         lifecycleScope.launch {
+            if (account != null) refresh().join()
+            update = Updater.check() ?: update
+            pulling = false
+        }
+    }
+
+    private fun refresh(): kotlinx.coroutines.Job {
+        return lifecycleScope.launch {
             busy = "Getting your rides…"
             message = null
             try {

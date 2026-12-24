@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -32,6 +34,7 @@ fun Card(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RidesScreen(
     rides: List<Ride>,
@@ -49,9 +52,13 @@ fun RidesScreen(
     onOpenGpx: () -> Unit,
     onOpen: (Ride) -> Unit,
     onSample: () -> Unit,
+    /** Swipe down: get the latest rides (when signed in) and check for an app update. */
+    refreshing: Boolean = false,
+    onPull: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    LazyColumn(Modifier.fillMaxSize().background(Mm.bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp)) {
+    PullToRefreshBox(isRefreshing = refreshing, onRefresh = onPull, modifier = Modifier.fillMaxSize().background(Mm.bg).statusBarsPadding()) {
+    LazyColumn(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 14.dp)) {
         item {
             Text("MotoMaps", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Mm.ink, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
             message?.let { Text(it, color = Mm.stop, modifier = Modifier.padding(vertical = 4.dp)) }
@@ -130,6 +137,7 @@ fun RidesScreen(
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
+    }
     }
 }
 
