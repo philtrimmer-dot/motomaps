@@ -1,0 +1,2 @@
+Changing this file rebuilds the New Zealand road data for offline detours (.github/workflows/nz-routing.yml).
+2026-12-25: first build.

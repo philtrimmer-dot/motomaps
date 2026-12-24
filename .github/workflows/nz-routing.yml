@@ -1,0 +1,68 @@
+name: NZ road data for offline routing
+# Builds New Zealand's road network (OpenStreetMap, via Geofabrik) into Valhalla routing tiles
+# that the Android app downloads once, so it can work out detours with no phone signal.
+# Runs when android/ROUTING changes and on the 1st of every month (fresh OpenStreetMap data).
+on:
+  push:
+    paths:
+      - 'android/ROUTING'
+      - '.github/workflows/nz-routing.yml'
+  schedule:
+    - cron: '0 14 1 * *'
+permissions:
+  contents: write
+concurrency:
+  group: nz-routing
+  cancel-in-progress: false
+env:
+  # Must match the Valhalla version inside io.github.rallista:valhalla-mobile (app/build.gradle.kts)
+  VALHALLA_IMAGE: ghcr.io/valhalla/valhalla:3.9.2
+jobs:
+  tiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download New Zealand from OpenStreetMap
+        run: |
+          mkdir -p v
+          curl -fL --retry 5 -o v/nz.osm.pbf https://download.geofabrik.de/australia-oceania/new-zealand-latest.osm.pbf
+          ls -la v
+      - name: Build routing tiles
+        run: |
+          docker run --rm --entrypoint bash -v "$PWD/v:/data" "$VALHALLA_IMAGE" -c '
+            set -e
+            cd /data
+            valhalla_build_config --mjolnir-tile-dir /data/tiles --mjolnir-tile-extract /data/nz-valhalla.tar \
+              --mjolnir-timezone /data/tz.sqlite --mjolnir-admin /data/admins.sqlite > conf.json
+            valhalla_build_timezones > tz.sqlite
+            valhalla_build_admins -c conf.json nz.osm.pbf
+            valhalla_build_tiles -c conf.json nz.osm.pbf
+            valhalla_build_extract -c conf.json -v --overwrite
+            ls -la /data
+            # a quick check: Wellington to Martinborough on a motorbike
+            valhalla_service conf.json route "{\"locations\":[{\"lat\":-41.2865,\"lon\":174.7762},{\"lat\":-41.2183,\"lon\":175.4592}],\"costing\":\"motorcycle\"}" > check.json
+            grep -q "\"trip\"" check.json
+            head -c 400 check.json; echo
+          '
+      - name: Publish to the nz-routing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo chown -R "$USER" v
+          cd v
+          gzip -6 -c nz-valhalla.tar > nz-valhalla.tar.gz
+          size=$(stat -c %s nz-valhalla.tar)
+          gz=$(stat -c %s nz-valhalla.tar.gz)
+          built=$(date -u +%Y-%m-%d)
+          printf '{"version":"%s-%s","built":"%s","bytes":%s,"gzBytes":%s,"url":"https://github.com/%s/releases/download/nz-routing/nz-valhalla.tar.gz"}' \
+            "$built" "${{ github.run_number }}" "$built" "$size" "$gz" "$GITHUB_REPOSITORY" > nz-valhalla.json
+          cat nz-valhalla.json
+          notes="New Zealand road data for MotoMaps offline detours, built $built from OpenStreetMap (© OpenStreetMap contributors, ODbL) with Valhalla. The app downloads this itself."
+          if gh release view nz-routing >/dev/null 2>&1; then
+            gh release upload nz-routing nz-valhalla.tar.gz nz-valhalla.json --clobber
+            gh release edit nz-routing --notes "$notes" --prerelease
+          else
+            gh release create nz-routing nz-valhalla.tar.gz nz-valhalla.json --target "$GITHUB_SHA" \
+              --title "NZ road data (offline routing)" --notes "$notes" --prerelease
+          fi
