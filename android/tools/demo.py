@@ -177,7 +177,7 @@ tap('Simulate ride', 30)
 time.sleep(5)
 # 10× is about 250 m between fixes; 50× jumps over 1 km at a time, which real GPS never does
 tap('10×', 10)
-if wait_for('End day', 480):
+if wait_for('End day', 900):
     tap('1×', 10)
     time.sleep(3)
     shot('15-end-day')
