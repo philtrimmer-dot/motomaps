@@ -280,9 +280,9 @@ class NavService : Service(), LocationListener {
             val d = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val body = Valhalla.request(listOf(Waypoint(fix.lat, fix.lng), Waypoint(to.lat, to.lng)), mode)
-                    val t0 = Valhalla.parseTrip(Valhalla.post(body))
+                    val t0 = Valhalla.parseTrip(Valhalla.post(body, preferPhone = true))
                     // lane arrows for the way back too, when the map has them
-                    val found = runCatching { if (!Valhalla.lastWasOffline) Thread.sleep(1100); Valhalla.lanes(Valhalla.post(Valhalla.osrm(body))) }.getOrDefault(emptyList())
+                    val found = runCatching { if (!Valhalla.lastWasOffline) Thread.sleep(1100); Valhalla.lanes(Valhalla.post(Valhalla.osrm(body), preferPhone = true)) }.getOrDefault(emptyList())
                     val t = Valhalla.Trip(t0.points, t0.maneuvers.map { m ->
                         val at = t0.points[m.index.coerceIn(0, t0.points.size - 1)]
                         found.minByOrNull { Geo.distance(it.first, at) }?.takeIf { Geo.distance(it.first, at) <= 25 && it.second.size > 1 }

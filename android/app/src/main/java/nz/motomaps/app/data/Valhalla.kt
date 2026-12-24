@@ -47,18 +47,25 @@ object Valhalla {
     @Volatile var lastWasOffline = false
 
     /**
-     * Works out a route: on the phone when the New Zealand road data is downloaded, otherwise
-     * (or if that fails) on the online server.
+     * Works out a route. Detours ([preferPhone]) use the New Zealand road data on the phone first:
+     * instant and no signal needed. Everything else asks the online server first, and falls back
+     * to the phone's road data when there's no connection.
      */
-    fun post(body: String): String {
-        if (OfflineRouting.installed() != null) {
-            runCatching { OfflineRouting.route(body) }
-                .onSuccess { android.util.Log.i("MotoMaps", "route worked out on the phone (${it.length} bytes)"); lastWasOffline = true; return it }
-                .onFailure { android.util.Log.w("MotoMaps", "offline route failed: ${it.message}") }
+    fun post(body: String, preferPhone: Boolean = false): String {
+        val onPhone = OfflineRouting.installed() != null
+        if (onPhone && preferPhone) phone(body)?.let { return it }
+        return try {
+            postOnline(body).also { lastWasOffline = false }
+        } catch (e: IOException) {
+            if (onPhone && !preferPhone) phone(body)?.let { return it }
+            throw e
         }
-        lastWasOffline = false
-        return postOnline(body)
     }
+
+    private fun phone(body: String): String? = runCatching { OfflineRouting.route(body) }
+        .onSuccess { android.util.Log.i("MotoMaps", "route worked out on the phone (${it.length} bytes)"); lastWasOffline = true }
+        .onFailure { android.util.Log.w("MotoMaps", "offline route failed: ${it.message}") }
+        .getOrNull()
 
     private fun postOnline(body: String): String {
         val c = URL(SERVER + "route").openConnection() as HttpURLConnection

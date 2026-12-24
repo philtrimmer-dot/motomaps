@@ -11,7 +11,7 @@ import nz.motomaps.app.nav.*
  */
 object RouteBuilder {
     /** The public route server asks for at most one request a second; the phone's own road data doesn't. */
-    private suspend fun pause() { if (OfflineRouting.installed() == null) kotlinx.coroutines.delay(1100) }
+    private suspend fun pause() { if (!Valhalla.lastWasOffline) kotlinx.coroutines.delay(1100) }
 
     const val GOOD_MATCH = 0.95
     const val ALONG_MATCH = 0.9
