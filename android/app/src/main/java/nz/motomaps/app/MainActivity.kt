@@ -227,7 +227,13 @@ class MainActivity : ComponentActivity() {
                 }
                 store.saveRoute(route)
                 try {
-                    mapOffline.saveRide(route) { p -> busy = p }
+                    val removed = mapOffline.saveRide(route) { p -> busy = p }
+                    if (removed.isNotEmpty()) {
+                        val names = store.rides.value.filter { MapOffline.regionId(it.id) in removed }.map { it.name }
+                        message = "To make room, the saved map was removed from: " +
+                            (names.ifEmpty { listOf("${removed.size} older ride(s)") }).joinToString(", ") +
+                            ". Open them and tap Get ready for offline again before riding them."
+                    }
                 } catch (e: Exception) {
                     message = "Directions are saved, but the map didn't finish saving (${e.message}). Try again on wifi."
                 }

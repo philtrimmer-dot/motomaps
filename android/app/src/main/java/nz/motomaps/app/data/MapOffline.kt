@@ -30,6 +30,8 @@ class MapOffline(private val context: Context) {
         const val OVERVIEW = "nz-overview"
         /** How far either side of the route to keep full detail, in metres. */
         const val BAND_M = 2500.0
+        /** Most detailed zoom saved along a ride (see saveRide). */
+        const val MAX_ZOOM: Byte = 14
         fun regionId(rideId: String) = "ride-" + rideId.replace(Regex("[^A-Za-z0-9_-]"), "_")
     }
 
@@ -103,7 +105,8 @@ class MapOffline(private val context: Context) {
     }
 
     /** Downloads everything needed to see the map along this ride with no signal. */
-    suspend fun saveRide(route: NavRoute, progress: (String) -> Unit) {
+    /** Saves the map for this ride; returns the region ids of older rides whose maps were removed to make room. */
+    suspend fun saveRide(route: NavRoute, progress: (String) -> Unit): List<String> {
         progress("Saving the map style…")
         loadStylePack { }
         if (!prefs.getBoolean(OVERVIEW, false)) {
@@ -114,8 +117,33 @@ class MapOffline(private val context: Context) {
             loadRegion(OVERVIEW, nz, 0, 10) { f -> progress("Saving the map of New Zealand… ${(f * 100).toInt()}%") }
             prefs.edit().putBoolean(OVERVIEW, true).apply()
         }
-        loadRegion(regionId(route.rideId), band(route), 11, 16) { f -> progress("Saving the map along the route… ${(f * 100).toInt()}%") }
-        prefs.edit().putBoolean(regionId(route.rideId), true).apply()
+        // Mapbox lets an app keep at most 750 "tile packs" offline in total. Zoom 11-14 uses one pack
+        // per ~15 km square (zoom 15-16 would need about four times as many), so long rides fit.
+        // If it still doesn't fit, the maps of the rides saved longest ago are removed to make room.
+        val id = regionId(route.rideId)
+        val removed = ArrayList<String>()
+        while (true) {
+            try {
+                loadRegion(id, band(route), 11, MAX_ZOOM) { f -> progress("Saving the map along the route… ${(f * 100).toInt()}%") }
+                break
+            } catch (e: Exception) {
+                if (e.message?.contains("maximum allowed", ignoreCase = true) != true) throw e
+                val oldest = savedRegions().filter { it != id }.minByOrNull { prefs.getLong("at:$it", 0) }
+                    ?: throw IllegalStateException("this ride is too long to save offline in one go")
+                removeRegion(oldest)
+                removed += oldest
+            }
+        }
+        prefs.edit().putBoolean(id, true).putLong("at:$id", System.currentTimeMillis()).apply()
+        return removed
+    }
+
+    /** Region ids of the rides whose map is saved. */
+    private fun savedRegions() = prefs.all.filter { (k, v) -> k.startsWith("ride-") && v == true }.keys
+
+    private fun removeRegion(id: String) {
+        tileStore.removeTileRegion(id)
+        prefs.edit().remove(id).remove("at:$id").apply()
     }
 
     fun removeRide(rideId: String) {
