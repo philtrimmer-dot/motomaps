@@ -55,6 +55,9 @@ fun RidesScreen(
     /** Swipe down: get the latest rides (when signed in) and check for an app update. */
     refreshing: Boolean = false,
     onPull: () -> Unit = {},
+    /** Offline detours: the NZ road data on the phone. */
+    routing: RoutingStatus = RoutingStatus(),
+    onRoutingDownload: () -> Unit = {},
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onPull, modifier = Modifier.fillMaxSize().background(Mm.bg).statusBarsPadding()) {
@@ -87,6 +90,32 @@ fun RidesScreen(
                     }
                     TextButton(onClick = onSignOut) { Text("Sign out", color = Mm.mute) }
                 }
+            }
+        }
+        item {
+            Card {
+                Text("Offline detours", fontWeight = FontWeight.Bold, color = Mm.ink)
+                val p = routing.progress
+                when {
+                    p != null -> {
+                        Text("Downloading New Zealand's road data… ${(p * 100).toInt()}%", color = Mm.mute, fontSize = 14.sp)
+                        LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                        Text("Keep MotoMaps open until it finishes.", color = Mm.mute, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    routing.installedBuilt != null -> {
+                        Text("Ready. The app can plan detours and directions anywhere in New Zealand with no signal. Road data from ${routing.installedBuilt}.", color = Mm.mute, fontSize = 14.sp)
+                        if (routing.updateAvailable) Button(onClick = onRoutingDownload, modifier = Modifier.padding(top = 8.dp)) {
+                            Text("Update road data" + (routing.sizeMb?.let { " ($it MB)" } ?: ""))
+                        }
+                    }
+                    else -> {
+                        Text("Download New Zealand's road data once so the app can plan detours and directions with no signal. Best on wifi.", color = Mm.mute, fontSize = 14.sp)
+                        Button(onClick = onRoutingDownload, modifier = Modifier.padding(top = 8.dp)) {
+                            Text("Download road data" + (routing.sizeMb?.let { " ($it MB)" } ?: ""))
+                        }
+                    }
+                }
+                routing.error?.let { Text(it, color = Mm.stop, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
             }
         }
         item {
@@ -163,3 +192,12 @@ private fun RideCard(
         }
     }
 }
+
+/** What the rides list shows about the offline road data. */
+data class RoutingStatus(
+    val installedBuilt: String? = null,
+    val progress: Float? = null,
+    val sizeMb: Int? = null,
+    val updateAvailable: Boolean = false,
+    val error: String? = null,
+)

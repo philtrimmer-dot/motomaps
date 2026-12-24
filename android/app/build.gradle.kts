@@ -91,6 +91,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
 
     implementation("com.mapbox.maps:android-ndk27:11.37.1")
+    // On-phone routing for detours with no signal. Valhalla 3.9.2 inside; the NZ tiles are
+    // built with the same version by .github/workflows/nz-routing.yml.
+    implementation("io.github.rallista:valhalla-mobile:0.6.6")
+    implementation("io.github.rallista:valhalla-models-config:0.6.0")
 
     implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-auth")

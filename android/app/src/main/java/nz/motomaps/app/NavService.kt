@@ -99,6 +99,7 @@ class NavService : Service(), LocationListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        nz.motomaps.app.data.OfflineRouting.init(this)
         val id = intent?.getStringExtra(EXTRA_RIDE)
         val route = id?.let { RideStore(this).route(it) }
         if (route == null) { stopSelf(); return START_NOT_STICKY }
@@ -281,7 +282,7 @@ class NavService : Service(), LocationListener {
                     val body = Valhalla.request(listOf(Waypoint(fix.lat, fix.lng), Waypoint(to.lat, to.lng)), mode)
                     val t0 = Valhalla.parseTrip(Valhalla.post(body))
                     // lane arrows for the way back too, when the map has them
-                    val found = runCatching { Thread.sleep(1100); Valhalla.lanes(Valhalla.post(Valhalla.osrm(body))) }.getOrDefault(emptyList())
+                    val found = runCatching { if (!Valhalla.lastWasOffline) Thread.sleep(1100); Valhalla.lanes(Valhalla.post(Valhalla.osrm(body))) }.getOrDefault(emptyList())
                     val t = Valhalla.Trip(t0.points, t0.maneuvers.map { m ->
                         val at = t0.points[m.index.coerceIn(0, t0.points.size - 1)]
                         found.minByOrNull { Geo.distance(it.first, at) }?.takeIf { Geo.distance(it.first, at) <= 25 && it.second.size > 1 }

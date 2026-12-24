@@ -55,6 +55,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MapboxOptions.accessToken = BuildConfig.MAPBOX_TOKEN
+        OfflineRouting.init(this)
+        checkRouting()
         enableEdgeToEdge()
         store = RideStore(this)
         mapOffline = MapOffline(this)
@@ -120,6 +122,14 @@ class MainActivity : ComponentActivity() {
                             onSample = { screen = store.addSample().id; message = null },
                             refreshing = pulling,
                             onPull = ::pullRefresh,
+                            routing = RoutingStatus(
+                                installedBuilt = routingInstalled?.built,
+                                progress = routingProgress,
+                                sizeMb = routingLatest?.gzBytes?.let { (it / 1_000_000).toInt() },
+                                updateAvailable = routingLatest != null && routingInstalled != null && routingLatest?.version != routingInstalled?.version,
+                                error = routingError,
+                            ),
+                            onRoutingDownload = ::downloadRouting,
                         )
                     }
 
@@ -187,6 +197,36 @@ class MainActivity : ComponentActivity() {
     }
 
     private var pulling by mutableStateOf(false)
+    private var routingInstalled by mutableStateOf<OfflineRouting.Info?>(null)
+    private var routingLatest by mutableStateOf<OfflineRouting.Info?>(null)
+    private var routingProgress by mutableStateOf<Float?>(null)
+    private var routingError by mutableStateOf<String?>(null)
+
+    private fun checkRouting() {
+        routingInstalled = OfflineRouting.installed()
+        lifecycleScope.launch {
+            routingLatest = withContext(Dispatchers.IO) { runCatching { OfflineRouting.latest() }.getOrNull() } ?: routingLatest
+        }
+    }
+
+    /** Downloads New Zealand's road data for offline detours. */
+    private fun downloadRouting() {
+        if (routingProgress != null) return
+        routingError = null
+        routingProgress = 0f
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val info = routingLatest ?: OfflineRouting.latest()
+                    OfflineRouting.download(info) { p -> lifecycleScope.launch(Dispatchers.Main) { if (routingProgress != null) routingProgress = p } }
+                }
+                routingInstalled = OfflineRouting.installed()
+            } catch (e: Exception) {
+                routingError = "The road data didn't finish downloading (${e.message ?: "no connection"}). Try again on wifi."
+            }
+            routingProgress = null
+        }
+    }
 
     /** Swipe down on the rides list: latest rides if signed in, completed-ride sync, and an update check. */
     private fun pullRefresh() {
@@ -195,6 +235,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             if (account != null) refresh().join()
             update = Updater.check() ?: update
+            checkRouting()
             pulling = false
         }
     }

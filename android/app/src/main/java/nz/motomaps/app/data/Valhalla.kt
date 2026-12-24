@@ -43,7 +43,24 @@ object Valhalla {
         }.toString()
     }
 
+    /** True when the last route came from the road data on the phone (no rate limit, no signal needed). */
+    @Volatile var lastWasOffline = false
+
+    /**
+     * Works out a route: on the phone when the New Zealand road data is downloaded, otherwise
+     * (or if that fails) on the online server.
+     */
     fun post(body: String): String {
+        if (OfflineRouting.installed() != null) {
+            runCatching { OfflineRouting.route(body) }
+                .onSuccess { android.util.Log.i("MotoMaps", "route worked out on the phone (${it.length} bytes)"); lastWasOffline = true; return it }
+                .onFailure { android.util.Log.w("MotoMaps", "offline route failed: ${it.message}") }
+        }
+        lastWasOffline = false
+        return postOnline(body)
+    }
+
+    private fun postOnline(body: String): String {
         val c = URL(SERVER + "route").openConnection() as HttpURLConnection
         c.requestMethod = "POST"
         c.connectTimeout = 15_000

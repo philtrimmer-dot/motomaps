@@ -10,6 +10,9 @@ import nz.motomaps.app.nav.*
  * the app follows the planned line itself, without turn instructions.
  */
 object RouteBuilder {
+    /** The public route server asks for at most one request a second; the phone's own road data doesn't. */
+    private suspend fun pause() { if (OfflineRouting.installed() == null) kotlinx.coroutines.delay(1100) }
+
     const val GOOD_MATCH = 0.95
     const val ALONG_MATCH = 0.9
     const val MATCH_M = 60.0
@@ -95,7 +98,7 @@ object RouteBuilder {
         for ((n, from) in starts.withIndex()) {
             val to = minOf(from + CHUNK - 1, pts.size - 1)
             progress("Getting turn-by-turn directions along your line… ${n + 1} of ${starts.size}")
-            delay(1100)
+            pause()
             val text = try {
                 Valhalla.post(Valhalla.requestAlong(pts.subList(from, to + 1), hdg.subList(from, to + 1)))
             } catch (e: Exception) {
@@ -142,7 +145,7 @@ object RouteBuilder {
         val starts = (0 until ride.wps.size - 1 step CHUNK - 1).toList()
         for ((n, from) in starts.withIndex()) {
             val to = minOf(from + CHUNK - 1, ride.wps.size - 1)
-            if (n > 0) delay(1100)
+            if (n > 0) pause()
             val t = Valhalla.parseTrip(Valhalla.post(Valhalla.request(ride.wps.subList(from, to + 1), mode)))
             val offset = if (points.isEmpty()) 0 else points.size - 1
             if (points.isEmpty()) points.addAll(t.points) else points.addAll(t.points.drop(1))
@@ -183,7 +186,7 @@ object RouteBuilder {
         for ((n, from) in starts.withIndex()) {
             val to = minOf(from + CHUNK - 1, pts.size - 1)
             progress("Adding lane arrows… ${n + 1} of ${starts.size}")
-            delay(1100)
+            pause()
             runCatching {
                 found += Valhalla.lanes(Valhalla.post(Valhalla.osrm(Valhalla.requestAlong(pts.subList(from, to + 1), hdg.subList(from, to + 1), strict = false))))
             }
@@ -204,7 +207,7 @@ object RouteBuilder {
         var lastError: Exception? = null
         if (ride.wps.size >= 2) {
             for ((n, mode) in modes.withIndex()) {
-                if (n > 0) delay(1100) // the public route server asks for at most one request a second
+                if (n > 0) pause() // the public route server asks for at most one request a second
                 progress(if (modes.size > 1) "Matching route style ${n + 1} of ${modes.size}…" else "Getting turn-by-turn directions…")
                 try {
                     val r = routeVia(ride, mode)

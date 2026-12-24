@@ -89,6 +89,18 @@ time.sleep(8)
 dismiss_anr()
 shot('1-rides')
 
+# Offline detours: download New Zealand's road data (about 130 MB) while there's a connection
+if tap('Download road data', 30):
+    time.sleep(10)
+    shot('1b-downloading-road-data')
+    if wait_for('Road data from', 900):
+        shot('1c-road-data-ready')
+    else:
+        ok = False
+        shot('1c-road-data-missing')
+else:
+    ok = False
+
 rec = record('demo-1-getting-ready', 170)
 ok &= tap('Add a sample ride')
 time.sleep(8)
@@ -110,6 +122,10 @@ shot('6-riding-4x')
 rec.wait()
 pull('demo-1-getting-ready')
 
+# From here on there is no internet at all: detours have to be worked out on the phone
+adb('shell', 'svc', 'wifi', 'disable', check=False)
+adb('shell', 'svc', 'data', 'disable', check=False)
+adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable', check=False)
 rec = record('demo-2-riding', 170)
 time.sleep(20)
 tap('Leave route', 10)
@@ -195,6 +211,10 @@ with open(f'{OUT}/route.json', 'w') as f:
 with open(f'{OUT}/logcat.txt', 'w') as f:
     f.write(adb('logcat', '-d', '-v', 'time', check=False))
 # only our app's crashes count (uiautomator itself sometimes falls over)
-crash = bool(re.search(r'FATAL EXCEPTION[^\n]*\n[^\n]*Process: ' + re.escape(PKG), open(f'{OUT}/logcat.txt').read()))
-print('steps ok:', bool(ok), 'crash:', crash, flush=True)
-open(f'{OUT}/result.txt', 'w').write(f'steps ok: {bool(ok)}\ncrash: {crash}\n')
+log = open(f'{OUT}/logcat.txt').read()
+crash = bool(re.search(r'FATAL EXCEPTION[^\n]*\n[^\n]*Process: ' + re.escape(PKG), log)) \
+    or bool(re.search(r'Fatal signal \d+[^\n]*\(' + re.escape(PKG) + r'\)', log))
+on_phone = log.count('route worked out on the phone')
+failed = log.count('offline route failed')
+print('steps ok:', bool(ok), 'crash:', crash, 'routes on the phone:', on_phone, 'failed:', failed, flush=True)
+open(f'{OUT}/result.txt', 'w').write(f'steps ok: {bool(ok)}\ncrash: {crash}\nroutes worked out on the phone: {on_phone}\noffline routes failed: {failed}\n')
