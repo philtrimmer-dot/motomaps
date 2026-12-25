@@ -9,3 +9,4 @@ Retry: fixed the version number line.
 2026-12-25: long rides fit offline (zoom 11-14), older ride maps removed to make room.
 2026-12-25: offline detours with New Zealand road data on the phone.
 2026-12-25: getting rides ready uses the server when there's signal; detours on the phone.
+2026-12-26: tester feedback round 1 (waypoints, finish, riding screen, completed rides).
