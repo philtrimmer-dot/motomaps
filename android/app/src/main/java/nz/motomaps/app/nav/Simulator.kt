@@ -51,6 +51,7 @@ class Simulator(private val route: NavRoute) {
             val dLng = sideways * sin(a) / (111_320.0 * cos(Math.toRadians(p.lat)))
             LatLng(p.lat + dLat, p.lng + dLng)
         }
-        return Fix(pos.lat, pos.lng, speed = if (along >= route.length) 0.0 else v, accuracy = 5.0, bearing = brg, time = now)
+        // the speed it's really going, sped up or not, like a real GPS would report
+        return Fix(pos.lat, pos.lng, speed = if (along >= route.length) 0.0 else v * speedUp, accuracy = 5.0, bearing = brg, time = now)
     }
 }

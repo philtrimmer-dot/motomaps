@@ -291,7 +291,8 @@ fun NavScreen(
             route, state?.fix, follow = true, modifier = Modifier.fillMaxSize(), recenter = recenter,
             snap = state?.takeIf { !it.offRoute && it.distanceToLine < 30 }?.snapped,
             reached = state?.reached ?: emptySet(),
-            detour = detour,
+            // only while you're following it: once you leave it, fresh directions are on their way
+            detour = detour?.takeIf { state?.viaDetour == true },
             detourRidden = state?.takeIf { it.viaDetour && detour != null && detour.length > 0 }?.let { it.detourProgress / detour!!.length },
             // closer in before a turn and in town, further out on the open road
             nextTurn = state?.takeIf { !it.offRoute || it.viaDetour }?.distanceToNext,

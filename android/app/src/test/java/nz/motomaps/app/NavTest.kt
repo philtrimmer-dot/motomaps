@@ -386,4 +386,38 @@ class NavTest {
         s = nav.update(at(r, 100))
         assertTrue(s.finished)
     }
+
+    private fun sample(): NavRoute = Ride.json.decodeFromString(
+        NavRoute.serializer(), javaClass.getResource("/wairarapa.json")!!.readText())
+
+    /** Rides the sample route with the simulator at [speedUp] and returns the waypoints reached in order and whether End day came up. */
+    private fun rideSample(speedUp: Double): Pair<List<Int>, Boolean> {
+        val r = sample()
+        val nav = Navigator(r)
+        val sim = Simulator(r)   // starts at riding pace, like the app, then speeds up
+        val order = ArrayList<Int>()
+        var endDay = false
+        var t = 0L
+        var s = nav.update(sim.step(0))
+        while (!s.finished && t < 20_000) {
+            if (t == 5L) sim.speedUp = speedUp
+            s = nav.update(sim.step(++t * 1000))
+            s.reached.sorted().forEach { if (it !in order) order += it }
+            if (s.dayEnded != null) endDay = true
+        }
+        return order to endDay
+    }
+
+    @Test fun theSampleRideReachesEveryWaypointInOrderAtRidingPace() {
+        val (order, endDay) = rideSample(1.0)
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), order)
+        assertTrue(endDay)
+    }
+
+    @Test fun theSampleRideReachesEveryWaypointWithGapsBetweenFixes() {
+        // 10x: about 250 m between fixes, like a GPS dropout
+        val (order, endDay) = rideSample(10.0)
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), order)
+        assertTrue(endDay)
+    }
 }

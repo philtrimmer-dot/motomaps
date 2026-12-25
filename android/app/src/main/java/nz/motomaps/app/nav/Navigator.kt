@@ -82,6 +82,7 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
     private var joined = false
     private var lastNight: Int? = null
     private var lastPos: LatLng? = null
+    private var lastFix: Fix? = null
     private var lastOnLine = false   // stop position of the overnight stop reached last
 
     companion object {
@@ -208,15 +209,23 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
 
         // A gap between fixes (fast riding, a tunnel, lost signal) can carry you through a
         // waypoint between two fixes. If you were on the line and the jump along the line
-        // matches the distance you actually moved, you rode through it; a shortcut that
-        // skips a detour is much shorter in a straight line, so it doesn't count.
+        // roughly matches the distance you actually moved (bends make the straight line
+        // shorter), you rode through it; a shortcut that skips a loop is much shorter, so it doesn't count.
         val prev = lastPos
         if (prev != null && lastOnLine && seg >= 0 && !offRoute) {
-            val ahead = nearest(p, seg, segAt(progress + LOOK_AHEAD_M))
+            // look only as far along the line as you could have ridden, and not just behind
+            // you: on an out-and-back road the way back runs right beside the way out
+            val moved = Geo.distance(prev, p)
+            // how far you rode by speed and time, which still holds where the road turns back on itself
+            val pf = lastFix
+            val bySpeed = if (pf != null && fix.time > pf.time && pf.time > 0 && (fix.speed ?: pf.speed) != null)
+                ((pf.speed ?: fix.speed!!) + (fix.speed ?: pf.speed!!)) / 2 * (fix.time - pf.time) / 1000.0 else 0.0
+            val travelled = maxOf(moved, bySpeed)
+            val ahead = if (travelled < 30) null else nearest(p, segAt(progress + 0.5 * travelled), segAt(progress + 1.7 * travelled + 100))
             if (ahead != null && ahead.dist <= tolerance) {
                 val along = ahead.along(cum) - progress
-                val moved = Geo.distance(prev, p)
-                if (along > 0 && along <= 2000 && moved >= 0.8 * along) {
+                val fits = moved >= 0.6 * along || (bySpeed > 0 && kotlin.math.abs(along - bySpeed) <= 0.35 * bySpeed + 50)
+                if (along > 0 && along <= 2000 && fits) {
                     while (true) {
                         val t = target() ?: break
                         if (t == 0 || t == route.stops.size - 1 || stopAt(t) > progress + along - 10) break
@@ -260,6 +269,7 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
             if (offCount >= OFF_FIXES || seg < 0) offRoute = true
         }
         lastPos = p
+        lastFix = fix
         lastOnLine = onLine
         if (onLine) {
             markReached(p, onLine = true, accuracy = fix.accuracy)
