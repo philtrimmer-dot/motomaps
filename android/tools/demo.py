@@ -170,7 +170,7 @@ shot('14-after-skip')
 # then simulate again from the start, straight through to the overnight stop.
 tap('Menu', 10)
 tap('End ride', 10)
-tap('End & save', 8)
+tap('Tap again to end ride', 8)
 shot('14b-after-end')
 time.sleep(5)
 tap('Simulate ride', 30)

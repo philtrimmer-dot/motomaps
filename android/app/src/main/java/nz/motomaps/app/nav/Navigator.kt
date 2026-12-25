@@ -60,6 +60,8 @@ data class NavState(
     val dayEnded: Int? = null,
     /** next/then come from fresh directions back to the missed waypoint. */
     val viaDetour: Boolean = false,
+    /** Metres along the detour already ridden, to trim that part of its line. */
+    val detourProgress: Double = 0.0,
 )
 
 /**
@@ -88,9 +90,10 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
         const val OFF_FIXES = 3
         const val LOOK_BACK_M = 150.0
         const val LOOK_AHEAD_M = 3000.0
-        const val FINISH_M = 60.0
+        /** Close enough to the end point to count as finished. */
+        const val FINISH_M = 25.0
         /** Close enough to a waypoint to count as reached. */
-        const val REACH_M = 60.0
+        const val REACH_M = 30.0
         /** Going back this far along the line counts as the wrong way. */
         const val WRONG_WAY_M = 250.0
     }
@@ -110,6 +113,9 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
     }
 
     private fun stopAt(k: Int) = cum[route.stops[k].index.coerceIn(0, cum.size - 1)]
+
+    /** Metres along the planned line to waypoint [k]. */
+    fun alongStop(k: Int) = stopAt(k)
 
     /** The next waypoint not yet reached or skipped. */
     private fun target(): Int? = route.stops.indices.firstOrNull { it !in reached }
@@ -145,22 +151,39 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
         return lo.coerceAtMost(pts.size - 2)
     }
 
-    /** Marks waypoints reached: by being close to them, or by riding the line through them. */
-    private fun markReached(p: LatLng, onLine: Boolean, tolerance: Double) {
-        while (true) {
-            val t = target() ?: return
-            val stop = route.stops[t]
-            val sp = pts[stop.index.coerceIn(0, pts.size - 1)]
-            val reach = REACH_M + (tolerance - OFF_ROUTE_M)
-            val close = Geo.distance(p, sp) <= reach
-            val through = onLine && t > 0 && progress >= stopAt(t) - 15
-            // between two fixes (fast, or a gap in GPS) you went right past it
-            val prev = lastPos
-            val passed = prev != null && Geo.distance(prev, p) <= 2000 && Geo.projectOnSegment(sp, prev, p).second <= reach + 40
-            if (!close && !through && !passed) return
-            reached += t
-            if (t > 0 && t < route.stops.size - 1 && stop.night) lastNight = t
-        }
+    /** How close counts as reaching a waypoint: tight, with a little extra when GPS is poor. */
+    private fun reachFor(t: Int, accuracy: Double?): Double {
+        val extra = ((accuracy ?: 10.0) - 10.0).coerceIn(0.0, 20.0)
+        return (if (t == route.stops.size - 1) FINISH_M else REACH_M) + extra
+    }
+
+    /**
+     * Marks waypoints reached, in order: by being close to them, or by riding the line
+     * right through them. The distances are tight, so a point only disappears once
+     * you're really there.
+     */
+    private fun markReached(p: LatLng, onLine: Boolean, accuracy: Double?) {
+        while (true) markOne(p, onLine, accuracy) || return
+    }
+
+    private fun markOne(p: LatLng, onLine: Boolean, accuracy: Double?): Boolean {
+        val t = target() ?: return false
+        val stop = route.stops[t]
+        val sp = pts[stop.index.coerceIn(0, pts.size - 1)]
+        val reach = reachFor(t, accuracy)
+        val close = Geo.distance(p, sp) <= reach
+        // on the line and level with the waypoint (a via point a little up a side road is
+        // matched to the closest point of the line, so riding past it still counts)
+        val through = onLine && t > 0 && progress >= stopAt(t) - 10
+        // between two fixes (fast, or a gap in GPS) you went right past it
+        val prev = lastPos
+        // (a long gap cuts corners, so allow a little more the further apart the two fixes are)
+        val gap = prev?.let { Geo.distance(it, p) } ?: 0.0
+        val passed = prev != null && gap <= 1000 && Geo.projectOnSegment(sp, prev, p).second <= reach + 0.4 * (gap - 100).coerceAtLeast(0.0)
+        if (!close && !through && !passed) return false
+        reached += t
+        if (t > 0 && t < route.stops.size - 1 && stop.night) lastNight = t
+        return true
     }
 
     fun update(fix: Fix): NavState {
@@ -181,7 +204,7 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
                 seg = h.seg
             }
         }
-        markReached(p, onLine = false, tolerance = tolerance)
+        markReached(p, onLine = false, accuracy = fix.accuracy)
 
         // A gap between fixes (fast riding, a tunnel, lost signal) can carry you through a
         // waypoint between two fixes. If you were on the line and the jump along the line
@@ -196,9 +219,9 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
                 if (along > 0 && along <= 2000 && moved >= 0.8 * along) {
                     while (true) {
                         val t = target() ?: break
-                        if (t == 0 || stopAt(t) > progress + along) break
+                        if (t == 0 || t == route.stops.size - 1 || stopAt(t) > progress + along - 10) break
                         reached += t
-                        if (t < route.stops.size - 1 && route.stops[t].night) lastNight = t
+                        if (route.stops[t].night) lastNight = t
                     }
                 }
             }
@@ -222,7 +245,7 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
         }
 
         var onLine = false
-        if (t0 == 0 && Geo.distance(p, pts[0]) > REACH_M + (tolerance - OFF_ROUTE_M)) {
+        if (t0 == 0 && Geo.distance(p, pts[0]) > reachFor(0, fix.accuracy) + 30) {
             // Still heading to the start.
             offCount = 0
             offRoute = true
@@ -239,7 +262,7 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
         lastPos = p
         lastOnLine = onLine
         if (onLine) {
-            markReached(p, onLine = true, tolerance = tolerance)
+            markReached(p, onLine = true, accuracy = fix.accuracy)
             maxProgress = maxOf(maxProgress, progress)
         }
         val wrongWay = onLine && progress < maxProgress - WRONG_WAY_M
@@ -267,8 +290,8 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
         return NavState(
             fix = fix,
             progress = progress,
-            remaining = remaining,
-            remainingTime = if (total > 0) route.duration * remaining / total else 0.0,
+            remaining = if (off && target != null && tPos != null) Geo.distance(p, tPos) + (total - stopAt(target)) else remaining,
+            remainingTime = if (total > 0) route.duration * (if (off && target != null && tPos != null) Geo.distance(p, tPos) + (total - stopAt(target)) else remaining) / total else 0.0,
             snapped = snapped,
             offRoute = off && !finished,
             distanceToLine = hit.dist,
@@ -277,7 +300,8 @@ class Navigator(val route: NavRoute, startFrom: StartFrom = StartFrom.Start) {
             distanceToNext = toNext,
             then = if (off) null else then,
             nextStop = nextStop,
-            distanceToStop = nextStop?.let { (stopAt(target) - progress).coerceAtLeast(0.0) } ?: 0.0,
+            // off the line, how far along it you are stops changing, so go by where you really are
+            distanceToStop = nextStop?.let { if (off) tPos?.let { Geo.distance(p, it) } ?: 0.0 else (stopAt(target) - progress).coerceAtLeast(0.0) } ?: 0.0,
             day = 1 + nights,
             finished = finished,
             reached = reached.toSet(),

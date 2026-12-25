@@ -196,12 +196,12 @@ class NavTest {
         val zone = java.time.ZoneId.of("Pacific/Auckland")
         val noon = java.time.ZonedDateTime.of(2026, 12, 20, 12, 0, 0, 0, zone).toInstant().toEpochMilli()
         assertEquals("3.0 km", RideInfo.value(InfoKind.NEXT_STOP_KM, r, s, noon, zone).value)
-        assertEquals("to next via point", RideInfo.value(InfoKind.NEXT_STOP_KM, r, s, noon, zone).label)
+        assertEquals("next via point", RideInfo.value(InfoKind.NEXT_STOP_KM, r, s, noon, zone).label)
         assertEquals("3 min", RideInfo.value(InfoKind.NEXT_STOP_TIME, r, s, noon, zone).value)
         // 3 km to tonight's stop at 60 s/km -> 12:03 pm
         val day = RideInfo.value(InfoKind.DAY_END_ARRIVAL, r, s, noon, zone)
         assertEquals("12:03 pm", day.value)
-        assertEquals("arrive at the day's destination", day.label)
+        assertEquals("arrive day's end", day.label)
         assertEquals("12:08 pm", RideInfo.value(InfoKind.FINISH_ARRIVAL, r, s, noon, zone).value)
         assertEquals("8.0 km", RideInfo.value(InfoKind.FINISH_KM, r, s, noon, zone).value)
     }
@@ -348,5 +348,42 @@ class NavTest {
         // one fix 100 m before the corner, the next 300 m after it: the straight line between them cuts the corner
         val s = nav.update(at(r, 53))
         assertTrue(1 in s.reached)
+    }
+
+    /** Out 1 km east, 60 m north, then back west: the return leg runs 60 m from the way out. */
+    private fun uRoute(): NavRoute {
+        val pts = ArrayList<LatLng>()
+        val lat0 = -41.0; val lng0 = 175.0
+        val dLng = 100.0 / (111_320 * Math.cos(Math.toRadians(lat0)))
+        for (i in 0..10) pts.add(LatLng(lat0, lng0 + i * dLng))
+        for (i in 10 downTo 0) pts.add(LatLng(lat0 + 60.0 / 111_320, lng0 + i * dLng))
+        return NavRoute(
+            rideId = "u", rideName = "U", shape = Polyline.encode(pts),
+            maneuvers = emptyList(),
+            // A on the way out, B on the way back right beside A, then the finish
+            stops = listOf(Stop(0, "Start"), Stop(5, "A"), Stop(16, "B"), Stop(21, "Finish")),
+            distance = 2120.0, duration = 300.0, builtAt = 0, source = "valhalla",
+        )
+    }
+
+    @Test fun aWaypointBesideTheOneYouReachDoesNotDisappearWithIt() {
+        val r = uRoute()
+        val nav = Navigator(r)
+        var s = nav.update(at(r, 0))
+        for (i in 1..5) s = nav.update(at(r, i))
+        assertTrue(1 in s.reached)
+        assertFalse("B is 60 m away on the way back, not reached yet", 2 in s.reached)
+        for (i in 6..16) s = nav.update(at(r, i))
+        assertTrue(2 in s.reached)
+    }
+
+    @Test fun theFinishIsOnlyReachedAtTheEnd() {
+        val r = lRoute()
+        val nav = Navigator(r)
+        var s = nav.update(at(r, 0))
+        for (i in 1..99) s = nav.update(at(r, i))
+        assertFalse("100 m short of the end isn't finished", s.finished)
+        s = nav.update(at(r, 100))
+        assertTrue(s.finished)
     }
 }

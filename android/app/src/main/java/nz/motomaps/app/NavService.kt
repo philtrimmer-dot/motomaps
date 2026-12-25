@@ -319,7 +319,18 @@ class NavService : Service(), LocationListener {
             if (dn != null) {
                 val ds = dn.update(fix)
                 if (ds.offRoute && !ds.finished) askForDetour(fix, s.target!!, route)
-                else s = s.copy(next = ds.next, distanceToNext = ds.distanceToNext, then = ds.then, viaDetour = true)
+                else {
+                    // distances and times go by the way back, then the rest of the plan
+                    val after = (route.length - nav.alongStop(s.target!!)).coerceAtLeast(0.0)
+                    val back = ds.remaining
+                    val d = dn.route
+                    s = s.copy(
+                        next = ds.next, distanceToNext = ds.distanceToNext, then = ds.then, viaDetour = true,
+                        distanceToStop = back, remaining = back + after,
+                        remainingTime = RideInfo.timeFor(d, back) + RideInfo.timeFor(route, after),
+                        detourProgress = ds.progress,
+                    )
+                }
             } else askForDetour(fix, s.target!!, route)
         }
         _state.value = s

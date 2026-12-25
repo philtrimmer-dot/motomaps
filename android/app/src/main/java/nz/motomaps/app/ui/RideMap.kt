@@ -78,7 +78,7 @@ private fun addRoute(style: Style, route: NavRoute, navigating: Boolean) {
         .lineWidth(if (navigating) 8.0 else 5.0).lineJoin(LineJoin.ROUND).lineCap(LineCap.ROUND))
     if (navigating) {
         // directions back to a missed waypoint, when there's signal to get them
-        style.addSource(GeoJsonSource.Builder("detour").build())
+        style.addSource(GeoJsonSource.Builder("detour").lineMetrics(true).build())
         style.addLayer(LineLayer("detour-casing", "detour").lineColor("#ffffff").lineWidth(11.0).lineJoin(LineJoin.ROUND).lineCap(LineCap.ROUND))
         style.addLayer(LineLayer("detour-line", "detour").lineColor("#9b5cff").lineWidth(7.0).lineJoin(LineJoin.ROUND).lineCap(LineCap.ROUND))
     }
@@ -123,6 +123,10 @@ fun RideMap(
     reached: Set<Int> = emptySet(),
     /** Directions back to a missed waypoint, drawn in purple. */
     detour: NavRoute? = null,
+    /** Share of the detour already ridden (0..1); that part of the purple line is hidden. */
+    detourRidden: Double? = null,
+    /** Metres to the next turn, for zooming in as it comes up. */
+    nextTurn: Double? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -130,6 +134,9 @@ fun RideMap(
     val mapView = remember { MapView(context).also { it.scalebar.enabled = false } }
     var styleReady by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(follow) }
+    // a zoom you pinched to, kept while following until you tap re-centre
+    var userZoom by remember { mutableStateOf<Double?>(null) }
+    var autoZoom by remember { mutableDoubleStateOf(16.0) }
 
     DisposableEffect(lifecycle) {
         val obs = LifecycleEventObserver { _, e ->
@@ -164,11 +171,20 @@ fun RideMap(
             }
             styleReady = true
         }
-        if (follow) mapView.gestures.addOnMoveListener(object : OnMoveListener {
-            override fun onMoveBegin(detector: MoveGestureDetector) { following = false }
-            override fun onMove(detector: MoveGestureDetector) = false
-            override fun onMoveEnd(detector: MoveGestureDetector) {}
-        })
+        if (follow) {
+            mapView.gestures.addOnMoveListener(object : OnMoveListener {
+                override fun onMoveBegin(detector: MoveGestureDetector) { following = false }
+                override fun onMove(detector: MoveGestureDetector) = false
+                override fun onMoveEnd(detector: MoveGestureDetector) {}
+            })
+            mapView.gestures.addOnScaleListener(object : com.mapbox.maps.plugin.gestures.OnScaleListener {
+                override fun onScaleBegin(detector: com.mapbox.android.gestures.StandardScaleGestureDetector) {}
+                override fun onScale(detector: com.mapbox.android.gestures.StandardScaleGestureDetector) {}
+                override fun onScaleEnd(detector: com.mapbox.android.gestures.StandardScaleGestureDetector) {
+                    userZoom = mapView.mapboxMap.cameraState.zoom
+                }
+            })
+        }
     }
 
     // The rider glides from one GPS fix to the next (they come once a second), with the
@@ -189,9 +205,14 @@ fun RideMap(
         if (fix.bearing != null && (fix.speed ?: 0.0) > 2.0) heading = fix.bearing
         val from = shown
         val glide = from != null && Geo.distance(from.latitude(), from.longitude(), target.latitude(), target.longitude()) < 2000
+        // Zoom out with speed (more road ahead on the open road), and in again before a turn.
+        val kmh = (fix.speed ?: 0.0) * 3.6
+        val bySpeed = when { kmh < 35 -> 16.6; kmh < 60 -> 16.0; kmh < 85 -> 15.3; else -> 14.7 }
+        val want = if (nextTurn != null && nextTurn < 400) maxOf(bySpeed, 16.4) else bySpeed
+        autoZoom += (want - autoZoom).coerceIn(-0.08, 0.08)   // ease gently, no sudden jumps
         if (following) {
             map.easeTo(
-                CameraOptions.Builder().center(target).zoom(16.0).pitch(35.0)
+                CameraOptions.Builder().center(target).zoom(userZoom ?: autoZoom).pitch(35.0)
                     .bearing(heading ?: map.cameraState.bearing)
                     // keep the rider clear of the panels, below the middle so you see more road ahead
                     .padding(EdgeInsets(mapView.height * insets.top, 0.0, mapView.height * insets.bottom, mapView.width * insets.right))
@@ -228,7 +249,7 @@ fun RideMap(
         }
     }
 
-    LaunchedEffect(recenter) { if (recenter > 0) following = true }
+    LaunchedEffect(recenter) { if (recenter > 0) { following = true; userZoom = null } }
 
     LaunchedEffect(reached, styleReady) {
         if (!styleReady || route == null) return@LaunchedEffect
@@ -240,6 +261,18 @@ fun RideMap(
         src.featureCollection(FeatureCollection.fromFeatures(listOfNotNull(detour?.let { d ->
             Feature.fromGeometry(LineString.fromLngLats(d.points.map { Point.fromLngLat(it.lng, it.lat) }))
         })))
+        // while heading back to a missed waypoint the planned line fades, so the purple way back stands out
+        val style = mapView.mapboxMap.style
+        style?.getLayerAs<LineLayer>("route-line")?.lineOpacity(if (detour != null) 0.35 else 1.0)
+        style?.getLayerAs<LineLayer>("route-casing")?.lineOpacity(if (detour != null) 0.3 else 0.9)
+    }
+    // the part of the way back you've ridden disappears, like the planned line
+    LaunchedEffect(detourRidden, detour, styleReady) {
+        if (!styleReady || !follow) return@LaunchedEffect
+        val v = listOf(0.0, (detourRidden ?: 0.0).coerceIn(0.0, 1.0))
+        val style = mapView.mapboxMap.style
+        style?.getLayerAs<LineLayer>("detour-line")?.lineTrimOffset(v)
+        style?.getLayerAs<LineLayer>("detour-casing")?.lineTrimOffset(v)
     }
 
     AndroidView(factory = { mapView }, modifier = modifier)

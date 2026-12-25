@@ -57,6 +57,8 @@ class MainActivity : ComponentActivity() {
         MapboxOptions.accessToken = BuildConfig.MAPBOX_TOKEN
         OfflineRouting.init(this)
         checkRouting()
+        // completed rides saved without signal go up as soon as the app opens with it
+        Sync.push(this)
         enableEdgeToEdge()
         store = RideStore(this)
         mapOffline = MapOffline(this)

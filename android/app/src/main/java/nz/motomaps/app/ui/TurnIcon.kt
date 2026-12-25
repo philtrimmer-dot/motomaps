@@ -138,17 +138,7 @@ fun TurnIcon(sign: TurnSign, modifier: Modifier, color: Color = Color.White) {
                     drawText(t, topLeft = Offset(c.x - t.size.width / 2f, c.y - t.size.height / 2f))
                 }
             }
-            TurnSign.Arrive -> {
-                val pole = Path().apply { moveTo(at(0.34f, 0.92f).x, at(0.34f, 0.92f).y); lineTo(at(0.34f, 0.12f).x, at(0.34f, 0.12f).y) }
-                drawPath(pole, color, style = stroke)
-                val flag = Path().apply {
-                    moveTo(at(0.34f, 0.14f).x, at(0.34f, 0.14f).y)
-                    lineTo(at(0.8f, 0.27f).x, at(0.8f, 0.27f).y)
-                    lineTo(at(0.34f, 0.42f).x, at(0.34f, 0.42f).y)
-                    close()
-                }
-                drawPath(flag, color)
-            }
+            TurnSign.Arrive -> chequeredFlag(at(0.18f, 0.08f), s * 0.7f, color)
         }
     }
 }
@@ -220,5 +210,48 @@ fun MenuIcon(modifier: Modifier, color: Color = Color.White) {
             val y = size.height / 2 + k * s * 0.3f
             drawLine(color, Offset(x0, y), Offset(x0 + w, y), strokeWidth = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
         }
+    }
+}
+
+/** A chequered flag in a box [s] wide with its top-left at [o]: a pole and a 4 x 3 chequered cloth. */
+private fun DrawScope.chequeredFlag(o: Offset, s: Float, color: Color) {
+    val pole = s * 0.09f
+    drawLine(color, Offset(o.x + pole / 2, o.y), Offset(o.x + pole / 2, o.y + s * 1.2f), strokeWidth = pole, cap = StrokeCap.Round)
+    val left = o.x + pole * 1.4f
+    val cw = (s - pole * 1.4f) / 4
+    val ch = s * 0.6f / 3
+    drawRect(color, Offset(left, o.y), androidx.compose.ui.geometry.Size(cw * 4, ch * 3), style = Stroke(width = pole * 0.45f))
+    for (r in 0 until 3) for (c in 0 until 4) if ((r + c) % 2 == 0)
+        drawRect(color, Offset(left + c * cw, o.y + r * ch), androidx.compose.ui.geometry.Size(cw, ch))
+}
+
+/**
+ * The pin beside "next via point": an outlined map pin with the via point's number in
+ * it, or a small chequered flag when the next one is the finish.
+ */
+@Composable
+fun ViaPin(label: String, modifier: Modifier, color: Color = Color.White) {
+    val measurer = rememberTextMeasurer()
+    Canvas(modifier) {
+        val h = size.height
+        val w = minOf(size.width, h * 0.8f)
+        val ox = (size.width - w) / 2
+        if (label == "flag") {
+            chequeredFlag(Offset(ox + w * 0.1f, h * 0.12f), w * 0.8f, color)
+            return@Canvas
+        }
+        val r = w / 2 * 0.92f
+        val cx = ox + w / 2
+        val cy = r + h * 0.04f
+        val pin = Path().apply {
+            moveTo(cx, h * 0.96f)
+            // the two sides of the point meet the round head
+            lineTo(cx - r * 0.72f, cy + r * 0.7f)
+            arcTo(androidx.compose.ui.geometry.Rect(cx - r, cy - r, cx + r, cy + r), 135f, 270f, false)
+            close()
+        }
+        drawPath(pin, color, style = Stroke(width = w * 0.09f, join = StrokeJoin.Round))
+        val t = measurer.measure(label, TextStyle(color = color, fontSize = (r * 1.05f / density).sp, fontWeight = FontWeight.Bold))
+        drawText(t, topLeft = Offset(cx - t.size.width / 2f, cy - t.size.height / 2f))
     }
 }

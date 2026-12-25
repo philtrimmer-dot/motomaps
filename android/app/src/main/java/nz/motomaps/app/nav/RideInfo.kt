@@ -8,14 +8,15 @@ import kotlin.math.roundToInt
 
 /** What a small info box on the riding screen can show. Swipe a box to change it. */
 enum class InfoKind(val label: String) {
-    NEXT_STOP_KM("to next via point"),
-    NEXT_STOP_TIME("to next via point"),
-    DAY_END_ARRIVAL("arrive at the day's destination"),
+    NEXT_STOP_KM("next via point"),
+    NEXT_STOP_TIME("time to via point"),
+    DAY_END_ARRIVAL("arrive day's end"),
     FINISH_KM("to the finish"),
-    FINISH_ARRIVAL("arrive at the finish"),
+    FINISH_ARRIVAL("arrive at finish"),
 }
 
-data class InfoValue(val value: String, val label: String)
+/** [pin] is the number of the next via point ("1", "2" …) or "flag" for the finish, shown beside the value. */
+data class InfoValue(val value: String, val label: String, val pin: String? = null)
 
 object RideInfo {
     /** The next option for a box, skipping the one the other box shows. */
@@ -36,6 +37,13 @@ object RideInfo {
     fun dayEnd(route: NavRoute, progress: Double): Stop? =
         route.stops.drop(1).dropLast(1).firstOrNull { it.night && at(route, it) > progress + 30 } ?: route.stops.lastOrNull()
 
+    /** Tonight's stop counted from the next waypoint you still have to reach, so it never skips ahead. */
+    fun dayEndFrom(route: NavRoute, target: Int): Int =
+        (maxOf(target, 1) until route.stops.size - 1).firstOrNull { route.stops[it].night } ?: (route.stops.size - 1)
+
+    /** The pin beside "next via point": its number, or a flag once the next one is the finish. */
+    fun pin(route: NavRoute, s: NavState): String? = s.target?.let { if (it >= route.stops.size - 1) "flag" else if (it == 0) null else "$it" }
+
     fun clock(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH).withZone(zone).format(Instant.ofEpochMilli(epochMs)).lowercase()
 
@@ -53,11 +61,15 @@ object RideInfo {
     fun value(kind: InfoKind, route: NavRoute, s: NavState, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): InfoValue {
         return when (kind) {
             // short fixed labels read faster at a glance than place names
-            InfoKind.NEXT_STOP_KM -> InfoValue(km(s.distanceToStop), kind.label)
-            InfoKind.NEXT_STOP_TIME -> InfoValue(hm(timeFor(route, s.distanceToStop)), kind.label)
+            InfoKind.NEXT_STOP_KM -> InfoValue(km(s.distanceToStop), kind.label, pin(route, s))
+            InfoKind.NEXT_STOP_TIME -> InfoValue(hm(timeFor(route, s.distanceToStop)), kind.label, pin(route, s))
             InfoKind.DAY_END_ARRIVAL -> {
-                val end = dayEnd(route, s.progress)
-                val d = end?.let { (at(route, it) - s.progress).coerceAtLeast(0.0) } ?: s.remaining
+                val d = s.target?.takeIf { route.stops.size > 1 }?.let { t ->
+                    // to the next waypoint, then along the plan to tonight's stop
+                    val end = dayEndFrom(route, t)
+                    s.distanceToStop.takeIf { t > 0 }.let { it ?: 0.0 } +
+                        (at(route, route.stops[end]) - at(route, route.stops[maxOf(t, 0)])).coerceAtLeast(0.0)
+                } ?: s.remaining
                 InfoValue(clock(nowMs + (timeFor(route, d) * 1000).toLong(), zone), kind.label)
             }
             InfoKind.FINISH_KM -> InfoValue(km(s.remaining), kind.label)

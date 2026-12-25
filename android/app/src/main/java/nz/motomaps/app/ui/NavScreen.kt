@@ -46,6 +46,9 @@ fun arrow(m: Maneuver?): String = when (m?.type) {
 
 private val panel = Color(0xF20F2A33)
 
+/** No joined-up letters (the font joins "fi", which hides the dot on the i). */
+private val noLigatures = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "liga 0, clig 0")
+
 /** Thin lines between the parts of the riding panel. */
 @Composable private fun HDivider() = Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(Mm.line))
 @Composable private fun VDivider() = Box(Modifier.fillMaxHeight().padding(vertical = 10.dp).width(1.dp).background(Mm.line))
@@ -72,14 +75,18 @@ private fun InfoBox(kind: InfoKind, other: InfoKind, value: InfoValue?, onChange
         // faint arrows: swipe (or tap) for something else
         Text("‹", color = Mm.line, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp))
         Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(
-                value?.value ?: "–", color = Mm.ink, fontWeight = FontWeight.ExtraBold, maxLines = 1, textAlign = TextAlign.Center,
-                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 40.sp),
-                modifier = Modifier.fillMaxWidth().weight(1f).wrapContentHeight(Alignment.CenterVertically),
-            )
+            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Text(
+                    value?.value ?: "–", color = Mm.ink, fontWeight = FontWeight.ExtraBold, maxLines = 1, textAlign = TextAlign.Center,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 30.sp), style = noLigatures,
+                    modifier = Modifier.weight(1f, fill = false).wrapContentHeight(Alignment.CenterVertically),
+                )
+                // the next via point's number (or a flag for the finish), like a map pin
+                value?.pin?.let { ViaPin(it, Modifier.padding(start = 8.dp).size(width = 24.dp, height = 30.dp), Mm.ink) }
+            }
             Text(
                 (value?.label ?: kind.label).uppercase(), color = Mm.ink.copy(alpha = 0.8f), fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center,
-                letterSpacing = 0.5.sp, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 13.sp),
+                letterSpacing = 0.5.sp, autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp), style = noLigatures,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
             )
         }
@@ -91,28 +98,31 @@ private fun InfoBox(kind: InfoKind, other: InfoKind, value: InfoValue?, onChange
 @Composable
 private fun TurnBox(route: NavRoute, state: NavState?, detour: NavRoute?, modifier: Modifier) {
     val off = state?.offRoute == true && !state.viaDetour
-    val small = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 26.sp)
+    val small = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 36.sp)
     Column(
         (if (off) modifier.background(Color(0xF2B3261E)) else modifier).padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         val (sign, rotate, words) = when {
-            state == null -> Triple(TurnSign.Arrow(0.0), 0f, "finding GPS")
-            state.finished -> Triple(TurnSign.Arrive, 0f, "finished")
+            state == null -> Triple(TurnSign.Arrow(0.0), 0f, "Finding GPS")
+            state.finished -> Triple(TurnSign.Arrive, 0f, "Finished")
             off -> {
-                // no directions (no signal): point straight at the waypoint you still need to reach
-                val name = state.target?.let { if (it == 0) "the start" else route.stops.getOrNull(it)?.name }
+                // no directions (no signal): point straight at the waypoint you still need to reach,
+                // named by its number on the map (S, 1, 2 … finish)
+                val name = state.target?.let { t ->
+                    when (t) { 0 -> "the start"; route.stops.size - 1 -> "the finish"; else -> "point $t" }
+                }
                 val brg = state.bearingToTarget ?: state.bearingToLine ?: 0.0
                 Triple(TurnSign.Arrow(0.0), (brg - (state.fix?.bearing ?: 0.0)).toFloat(),
-                    if (state.wrongWay) "turn around" else name?.let { "${Format.distance(state.distanceToTarget)} to $it" } ?: "back to route")
+                    if (state.wrongWay) "Turn around" else name?.let { "${Format.distance(state.distanceToTarget)} to $it" } ?: "Back to route")
             }
             state.viaDetour && detour != null -> {
                 val t = turnSign(detour, state.next)
                 val dist = if (state.distanceToNext < 50) "now" else Format.distance(state.distanceToNext)
                 Triple(t, 0f, (t as? TurnSign.Roundabout)?.exit?.let { "Exit $it · $dist" } ?: dist)
             }
-            !route.hasTurns -> Triple(TurnSign.Arrow(0.0), 0f, "follow the line")
+            !route.hasTurns -> Triple(TurnSign.Arrow(0.0), 0f, "Follow the line")
             else -> {
                 val t = turnSign(route, state.next)
                 val dist = if (state.distanceToNext < 50) "now" else Format.distance(state.distanceToNext)
@@ -130,7 +140,7 @@ private fun TurnBox(route: NavRoute, state: NavState?, detour: NavRoute?, modifi
             LaneRow(lanes, Modifier.fillMaxWidth().height(34.dp).padding(bottom = 2.dp))
         }
         Text(
-            words, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center, autoSize = small,
+            words, color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 1, textAlign = TextAlign.Center, autoSize = small, style = noLigatures,
             modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
         )
     }
@@ -198,8 +208,8 @@ fun NavScreen(
         var sure by remember { mutableStateOf(false) }
         LaunchedEffect(sure) { if (sure) { delay(10_000); sure = false } }
         @Composable
-        fun Big(label: String, colour: Color, dark: Boolean = false, sub: String? = null, enabled: Boolean = true, onClick: () -> Unit) = Column(
-            Modifier.fillMaxWidth().heightIn(min = 96.dp)
+        fun ColumnScope.Big(label: String, colour: Color, dark: Boolean = false, sub: String? = null, enabled: Boolean = true, onClick: () -> Unit) = Column(
+            Modifier.fillMaxWidth().weight(1f)
                 .background(if (enabled) colour else colour.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
                 .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -207,14 +217,15 @@ fun NavScreen(
             verticalArrangement = Arrangement.Center,
         ) {
             val ink = if (dark) Color.Black else Color.White
-            Text(label, color = ink, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-            if (sub != null) Text(sub, color = ink.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            Text(label, color = ink, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center, maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 26.sp))
+            if (sub != null) Text(sub, color = ink.copy(alpha = 0.85f), fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(
             Modifier.fillMaxSize().background(Color(0xF70B1F26)).clickable(enabled = false) {}
                 .systemBarsPadding().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(if (landscape) 8.dp else 14.dp),
         ) {
             Big("Skip next via point", Mm.stop, dark = true, sub = skipName ?: "No via point to skip", enabled = skipTo != null) {
                 onSkip(); menu = false
@@ -222,58 +233,36 @@ fun NavScreen(
             if (s?.dayEnded != null && !finished) Big("End day ${s.dayEnded}", Mm.go, dark = true, sub = "Saves today's riding") {
                 menu = false; onEndDay()
             }
-            if (!sure) {
-                Big("End ride", Color(0xFFE5484D), sub = "Tap again to confirm") { sure = true }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.weight(1f)) { Big("End & save", Mm.go, dark = true) { menu = false; onEnd(true) } }
-                    Box(Modifier.weight(1f)) { Big("End, don't save", Color(0xFFE5484D)) { menu = false; onEnd(false) } }
-                }
+            // second tap stops recording and saves the ride to Completed rides
+            Big(if (sure) "Tap again to end ride" else "End ride", Color(0xFFE5484D),
+                sub = if (sure) "Saves it to Completed rides" else "Stops recording and saves the ride") {
+                if (sure) { menu = false; onEnd(true) } else sure = true
             }
             Big("Back to the map", Mm.line) { menu = false }
         }
     }
 
     /**
-     * A slim bar under the controls, never over the middle of the map: skip a missed
-     * waypoint, end the day at an overnight stop, or how to end a ride part way.
+     * One full-width button under the panel when it's needed: save the ride at the
+     * finish, or end the day at an overnight stop. Skipping a via point is in the menu.
      */
     @Composable
     fun ActionBar(m: Modifier) {
         val s = state ?: return
-        val skippable = s.offRoute && s.target != null && s.target!! in 1 until route.stops.size - 1
-        val name = s.target?.let { route.stops.getOrNull(it)?.name } ?: ""
         @Composable
-        fun Bar(text: String, content: @Composable RowScope.() -> Unit) = Row(
-            m.background(panel, RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        fun Act(title: String, sub: String, colour: Color, onClick: () -> Unit) = Column(
+            m.heightIn(min = 64.dp).background(colour, RoundedCornerShape(16.dp)).clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            Text(text, color = Mm.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, modifier = Modifier.weight(1f))
-            content()
+            Text(title, color = Color.Black, fontWeight = FontWeight.ExtraBold, maxLines = 1, textAlign = TextAlign.Center,
+                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 22.sp), style = noLigatures)
+            Text(sub, color = Color.Black.copy(alpha = 0.75f), fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
-        @Composable
-        fun RowScope.Act(label: String, colour: Color, dark: Boolean = false, onClick: () -> Unit) = Box(
-            Modifier.padding(start = 6.dp).height(44.dp).background(colour, RoundedCornerShape(12.dp)).clickable(onClick = onClick)
-                .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text(label, color = if (dark) Color.Black else Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
-
         when {
-            finished -> Bar("You've arrived") {
-                Act("Save ride", Mm.go, dark = true) { onEnd(true) }
-            }
-            s.dayEnded != null && !finished -> Bar("Tonight's stop reached") {
-                Act("End day ${s.dayEnded}", Mm.go, dark = true) { onEndDay() }
-            }
-            skippable -> {
-                var sure by remember(s.target) { mutableStateOf(false) }
-                LaunchedEffect(sure) { if (sure) { delay(5000); sure = false } }
-                Bar(if (sure) "Skip $name?" else "Heading to $name") {
-                    Act(if (sure) "Yes, skip" else "Skip waypoint", if (sure) Mm.stop else Mm.line, dark = sure) {
-                        if (sure) { sure = false; onSkip() } else sure = true
-                    }
-                }
-            }
+            finished -> Act("Save ride", "You've arrived", Mm.go) { onEnd(true) }
+            s.dayEnded != null -> Act("End day ${s.dayEnded}", "Tonight's stop reached", Mm.go) { onEndDay() }
         }
     }
 
@@ -303,6 +292,9 @@ fun NavScreen(
             snap = state?.takeIf { !it.offRoute && it.distanceToLine < 30 }?.snapped,
             reached = state?.reached ?: emptySet(),
             detour = detour,
+            detourRidden = state?.takeIf { it.viaDetour && detour != null && detour.length > 0 }?.let { it.detourProgress / detour!!.length },
+            // closer in before a turn and in town, further out on the open road
+            nextTurn = state?.takeIf { !it.offRoute || it.viaDetour }?.distanceToNext,
             // keep the rider clear of the panels and show more road ahead
             // the rider sits low on the screen so you see more of the road ahead
             insets = if (landscape) Insets(top = 0.45, right = 0.36, bottom = 0.08) else Insets(top = 0.62, right = 0.0, bottom = 0.12),
@@ -315,7 +307,7 @@ fun NavScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Column(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(20.dp)).background(panel)) {
-                    TurnBox(route, state, detour, Modifier.fillMaxWidth().weight(1.6f))
+                    TurnBox(route, state, detour, Modifier.fillMaxWidth().weight(2.2f))
                     HDivider()
                     BoxA(Modifier.fillMaxWidth().weight(1f))
                     HDivider()
@@ -334,7 +326,7 @@ fun NavScreen(
             // Top: the turn with the two boxes beside it
             Column(Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(20.dp)).background(panel)) {
-                    TurnBox(route, state, detour, Modifier.weight(1f).fillMaxHeight())
+                    TurnBox(route, state, detour, Modifier.weight(1.25f).fillMaxHeight())
                     VDivider()
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         BoxA(Modifier.fillMaxWidth().weight(1f))
